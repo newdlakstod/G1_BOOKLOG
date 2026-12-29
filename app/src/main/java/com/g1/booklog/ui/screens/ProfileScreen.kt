@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.TextSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -467,7 +468,7 @@ private fun FriendInlineGrid(
                             Text(
                                 text = friend.visibleName(),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
+                                fontSize = TextSize.Caption,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center

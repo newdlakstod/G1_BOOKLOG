@@ -603,7 +603,7 @@ private fun HighlightEntryCard(
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         color = textColor,
-                        lineHeight = 22.sp
+                        lineHeight = 24.sp
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     decorationBox = { inner ->
@@ -654,7 +654,7 @@ private fun MemoEntryCard(
             modifier = Modifier.weight(1f),
             textStyle = MaterialTheme.typography.bodyMedium.copy(
                 color = textColor,
-                lineHeight = 22.sp
+                lineHeight = 24.sp
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorationBox = { inner ->

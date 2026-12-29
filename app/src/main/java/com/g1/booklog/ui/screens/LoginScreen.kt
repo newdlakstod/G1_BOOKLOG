@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.TextSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -39,7 +40,7 @@ fun LoginScreen(authViewModel: AuthViewModel, bookViewModel: BookViewModel) {
         ) {
             Text(
                 text = "지독한책장",
-                fontSize = 36.sp,
+                fontSize = TextSize.Number,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -58,7 +59,7 @@ fun LoginScreen(authViewModel: AuthViewModel, bookViewModel: BookViewModel) {
                     .height(52.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Google로 시작하기", fontSize = 16.sp)
+                Text("Google로 시작하기", fontSize = TextSize.Body)
             }
 
             message?.let { msg ->

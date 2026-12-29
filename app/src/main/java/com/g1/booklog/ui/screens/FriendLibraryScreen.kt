@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -192,7 +193,7 @@ private fun ReadingComparisonCard(
                             FriendAvatar(name = myName, photoUrl = myPhotoUrl, size = 44.dp)
                         }
                         if (myWinning) {
-                            Text("👑", fontSize = 14.sp, modifier = Modifier.align(Alignment.TopCenter))
+                            Text("👑", fontSize = TextSize.Small, modifier = Modifier.align(Alignment.TopCenter))
                         }
                     }
                     Text(
@@ -207,7 +208,7 @@ private fun ReadingComparisonCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = myMainColor,
-                        fontSize = 20.sp
+                        fontSize = TextSize.Title
                     )
                 }
 
@@ -230,7 +231,7 @@ private fun ReadingComparisonCard(
                             FriendAvatar(name = friendName, photoUrl = friendPhotoUrl, size = 44.dp)
                         }
                         if (friendWinning) {
-                            Text("👑", fontSize = 14.sp, modifier = Modifier.align(Alignment.TopCenter))
+                            Text("👑", fontSize = TextSize.Small, modifier = Modifier.align(Alignment.TopCenter))
                         }
                     }
                     Text(
@@ -245,7 +246,7 @@ private fun ReadingComparisonCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = friendMainColor,
-                        fontSize = 20.sp
+                        fontSize = TextSize.Title
                     )
                 }
             }

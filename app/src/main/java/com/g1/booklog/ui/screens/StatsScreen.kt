@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.TextSize
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -227,10 +228,10 @@ private fun ArchivedYearSummaryCard(year: Int, completedCount: Int) {
             ) {
                 Text(
                     text = completedCount.toString(),
-                    fontSize = 30.sp,
+                    fontSize = TextSize.Number,
                     fontWeight = FontWeight.Bold,
                     color = StatusCompleted,
-                    lineHeight = 32.sp
+                    lineHeight = 38.sp
                 )
                 Text(
                     text = "권 완독",
@@ -286,10 +287,10 @@ private fun StatusStatItem(count: Int, label: String, color: Color) {
     ) {
         Text(
             text = count.toString(),
-            fontSize = 30.sp,
+            fontSize = TextSize.Number,
             fontWeight = FontWeight.Bold,
             color = color,
-            lineHeight = 32.sp
+            lineHeight = 38.sp
         )
         Text(
             text = label,
@@ -501,7 +502,7 @@ private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolea
                     val isCurrentMonth = (idx + 1) == currentMonth
                     val fraction = if (count > 0) count.toFloat() / maxCount else 0f
                     val circleSize = if (count > 0) {
-                        (7 + fraction * 7).dp.coerceIn(7.dp, 14.dp)
+                        18.dp
                     } else 5.dp
                     val stemHeight = (fraction * 60).dp
                     val dotColor = if (count > 0) {
@@ -527,9 +528,9 @@ private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolea
                                 Text(
                                     text = count.toString(),
                                     color = Color.White,
-                                    fontSize = 8.sp,
+                                    fontSize = TextSize.Caption,
                                     fontWeight = FontWeight.Bold,
-                                    lineHeight = 10.sp
+                                    lineHeight = 14.sp
                                 )
                             }
                         }
@@ -546,7 +547,7 @@ private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolea
                         // Month label
                         Text(
                             text = "${idx + 1}",
-                            fontSize = 9.sp,
+                            fontSize = TextSize.Caption,
                             fontWeight = if (isCurrentMonth) FontWeight.Bold else FontWeight.Normal,
                             color = if (isCurrentMonth) accentColor
                             else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
@@ -603,9 +604,9 @@ private fun RatingDistributionCard(stats: List<Pair<Int, Int>>) {
                 ) {
                     Text(
                         text = "★".repeat(stars),
-                        fontSize = 10.sp,
+                        fontSize = TextSize.Caption,
                         color = starColor,
-                        modifier = Modifier.width(52.dp)
+                        modifier = Modifier.width(64.dp)
                     )
                     Box(
                         modifier = Modifier
@@ -747,7 +748,7 @@ private fun RecentCompletedCard(
                             text = dateFormat.format(Date(date)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                            fontSize = 10.sp
+                            fontSize = TextSize.Caption
                         )
                     }
                 }

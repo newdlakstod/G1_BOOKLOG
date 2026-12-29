@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -564,7 +565,7 @@ fun StatusPill(status: ReadingStatus) {
             .background(color.copy(alpha = 0.15f))
             .padding(horizontal = 7.dp, vertical = 2.dp)
     ) {
-        Text(text = label, fontSize = 9.sp, color = color, lineHeight = 12.sp)
+        Text(text = label, fontSize = TextSize.Caption, color = color, lineHeight = 16.sp)
     }
 }
 

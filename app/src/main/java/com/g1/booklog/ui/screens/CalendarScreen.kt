@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -261,15 +262,15 @@ private fun DayCell(
                 // 날짜 숫자
                 Box(
                     modifier = if (isToday)
-                        Modifier.size(20.dp).clip(CircleShape)
+                        Modifier.size(22.dp).clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary)
                     else
-                        Modifier.size(20.dp),
+                        Modifier.size(22.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = day.toString(),
-                        fontSize = 10.sp,
+                        fontSize = TextSize.Caption,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                         color = when {
                             isToday    -> MaterialTheme.colorScheme.onPrimary
@@ -309,14 +310,14 @@ private fun DayCell(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .size(13.dp)
+                                    .size(20.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "+${books.size - 1}",
-                                    fontSize = 6.sp,
+                                    fontSize = TextSize.Caption,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
