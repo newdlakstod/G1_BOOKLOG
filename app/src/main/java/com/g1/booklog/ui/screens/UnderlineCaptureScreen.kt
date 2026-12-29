@@ -72,11 +72,9 @@ fun UnderlineCaptureScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
-    // 카메라 앱에 다녀오는 동안 앱이 정리돼도 찍은 사진을 이어서 연다
-    var pendingUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    // null이면 촬영 화면. 갤러리에 다녀오는 동안 앱이 정리돼도 고른 사진을 이어서 연다
     var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var cameraOpened by rememberSaveable { mutableStateOf(false) }
-    var cameraMissing by remember { mutableStateOf(false) }
+    var galleryMissing by remember { mutableStateOf(false) }
 
     var page by remember { mutableStateOf<PageState>(PageState.Reading("")) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -85,23 +83,19 @@ fun UnderlineCaptureScreen(
     var savedCount by rememberSaveable { mutableIntStateOf(0) }
     var confirmClose by remember { mutableStateOf(false) }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        if (taken) photoUri = pendingUri
+    fun open(uri: Uri?) {
+        page = PageState.Reading("")
+        photoUri = uri
     }
+    fun openCamera() = open(null)
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) photoUri = uri
+        if (uri != null) open(uri)
     }
-    fun openCamera() {
-        val uri = PageReader.newPhotoUri(context)
-        pendingUri = uri
-        try {
-            camera.launch(uri)
-        } catch (_: ActivityNotFoundException) {
-            cameraMissing = true
-        }
-    }
-    fun openGallery() =
+    fun openGallery() = try {
         gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    } catch (_: ActivityNotFoundException) {
+        galleryMissing = true
+    }
 
     fun close() {
         PageReader.clearPhotos(context)
@@ -117,12 +111,6 @@ fun UnderlineCaptureScreen(
         collected = emptyList()
     }
 
-    LaunchedEffect(Unit) {
-        if (!cameraOpened) {
-            cameraOpened = true
-            openCamera()
-        }
-    }
     // 사진을 찍는 동안 인식 모델을 미리 준비한다. 실패하면 사진을 읽을 때 다시 시도한다.
     LaunchedEffect(Unit) {
         try { PageReader.prepare(context) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
@@ -172,6 +160,7 @@ fun UnderlineCaptureScreen(
                     Text(
                         when {
                             reviewing -> "문장 다듬기"
+                            photoUri == null -> if (savedCount > 0) "책 찍기 · ${savedCount}개 담음" else "책 찍기"
                             savedCount > 0 -> "밑줄 긋기 · ${savedCount}개 담음"
                             else -> "밑줄 긋기"
                         },
@@ -187,6 +176,9 @@ fun UnderlineCaptureScreen(
                 },
                 actions = {
                     if (photoUri != null && collected.isEmpty() && !reviewing) {
+                        IconButton(onClick = { openGallery() }) {
+                            Icon(Icons.Default.PhotoLibrary, "갤러리에서 고르기", tint = MaterialTheme.colorScheme.primary)
+                        }
                         IconButton(onClick = { openCamera() }) {
                             Icon(Icons.Default.PhotoCamera, "다시 찍기", tint = MaterialTheme.colorScheme.primary)
                         }
@@ -201,10 +193,11 @@ fun UnderlineCaptureScreen(
         val body = Modifier.fillMaxSize().padding(padding)
         val state = page
         when {
-            photoUri == null -> Prompt(
-                message = if (cameraMissing) "카메라 앱을 열 수 없어요.\n찍어 둔 사진을 골라 주세요."
-                    else "기억하고 싶은 쪽을 찍어 주세요.",
-                onCamera = { openCamera() }, onGallery = { openGallery() }, modifier = body
+            photoUri == null -> BookCamera(
+                onPhoto = { open(it) },
+                onGallery = { openGallery() },
+                galleryMissing = galleryMissing,
+                modifier = body
             )
             state is PageState.Failed -> Prompt(
                 message = state.message,
@@ -258,9 +251,9 @@ private fun Prompt(
         Button(onClick = onCamera) {
             Icon(Icons.Default.PhotoCamera, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("사진 찍기")
+            Text("다시 찍기")
         }
-        TextButton(onClick = onGallery) { Text("앨범에서 고르기") }
+        TextButton(onClick = onGallery) { Text("갤러리에서 고르기") }
     }
 }
 

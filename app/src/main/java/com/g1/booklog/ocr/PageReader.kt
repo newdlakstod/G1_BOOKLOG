@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
-import androidx.core.content.FileProvider
 import com.google.android.gms.common.moduleinstall.InstallStatusListener
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
@@ -30,12 +29,11 @@ object PageReader {
 
     private fun pagesDir(context: Context) = File(context.cacheDir, "pages")
 
-    /** 카메라 앱이 사진을 써 넣을 빈 파일. 지난 사진은 지운다. */
-    fun newPhotoUri(context: Context): Uri {
+    /** 찍은 사진을 써 넣을 빈 파일. 지난 사진은 지운다. */
+    fun newPhotoFile(context: Context): File {
         clearPhotos(context)
         val dir = pagesDir(context).apply { mkdirs() }
-        val file = File(dir, "page_${System.currentTimeMillis()}.jpg")
-        return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        return File(dir, "page_${System.currentTimeMillis()}.jpg")
     }
 
     fun clearPhotos(context: Context) {

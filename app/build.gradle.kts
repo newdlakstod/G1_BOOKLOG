@@ -62,6 +62,7 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
@@ -87,6 +88,10 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
     implementation(libs.mlkit.text.recognition.korean)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.view)
+    // Firebase가 빈 listenablefuture로 바꿔 놓아, CameraX가 쓰는 ListenableFuture를 직접 넣는다
+    implementation(libs.guava)
     ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)
