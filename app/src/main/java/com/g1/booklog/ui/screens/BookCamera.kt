@@ -14,11 +14,18 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
@@ -29,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -66,7 +74,7 @@ internal fun BookCamera(
         onPauseOrDispose { }
     }
 
-    Column(modifier.background(Color.Black)) {
+    Column(modifier.background(CaptureBlack)) {
         var problem by remember { mutableStateOf<String?>(null) }
         var taking by remember { mutableStateOf(false) }
         var torch by remember { mutableStateOf(false) }
@@ -80,51 +88,74 @@ internal fun BookCamera(
         }
 
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            if (granted) {
-                val owner = LocalLifecycleOwner.current
-                DisposableEffect(owner) {
-                    controller.initializationFuture.addListener({
-                        try {
-                            if (controller.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
-                                controller.bindToLifecycle(owner)
-                                hasTorch = controller.cameraInfo?.hasFlashUnit() == true
-                            } else {
-                                problem = "후면 카메라를 찾지 못했어요.\n갤러리에서 사진을 골라 주세요."
+            // 사진과 같은 3:4 비율로 보여 주어, 프레임에 보이는 그대로 찍힌다
+            Box(
+                Modifier.padding(horizontal = 12.dp).aspectRatio(3f / 4f).clip(RoundedCornerShape(24.dp))
+                    .background(Color.White.copy(alpha = 0.06f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (granted) {
+                    val owner = LocalLifecycleOwner.current
+                    DisposableEffect(owner) {
+                        controller.initializationFuture.addListener({
+                            try {
+                                if (controller.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                                    controller.bindToLifecycle(owner)
+                                    hasTorch = controller.cameraInfo?.hasFlashUnit() == true
+                                } else {
+                                    problem = "후면 카메라를 찾지 못했어요.\n갤러리에서 사진을 골라 주세요."
+                                }
+                            } catch (_: Exception) {
+                                problem = "카메라를 열지 못했어요.\n갤러리에서 사진을 골라 주세요."
                             }
-                        } catch (_: Exception) {
-                            problem = "카메라를 열지 못했어요.\n갤러리에서 사진을 골라 주세요."
-                        }
-                    }, ContextCompat.getMainExecutor(context))
-                    onDispose { controller.unbind() }
-                }
-                AndroidView(
-                    factory = {
-                        PreviewView(it).apply {
-                            scaleType = PreviewView.ScaleType.FIT_CENTER
-                            this.controller = controller
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                    Text("책을 찍으려면 카메라 권한이 필요해요.", color = Color.White, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null)
+                        }, ContextCompat.getMainExecutor(context))
+                        onDispose { controller.unbind() }
+                    }
+                    AndroidView(
+                        factory = {
+                            PreviewView(it).apply {
+                                scaleType = PreviewView.ScaleType.FILL_CENTER
+                                // 둥근 모서리로 잘리도록 TextureView를 쓴다
+                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                this.controller = controller
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    BookFrame(snapped = taking)
+                    val flash by animateFloatAsState(
+                        if (taking) 0.55f else 0f, tween(if (taking) 60 else 320), label = "flash"
+                    )
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = flash }.background(Color.White))
+                    Text(
+                        if (taking) "그대로 잠깐만요" else "책 한 쪽을 프레임에 맞춰 주세요",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp)
+                            .clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                        Text("책을 찍으려면 카메라 권한이 필요해요.", color = Color.White, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null)
+                                )
                             )
-                        )
-                    }) { Text("설정에서 허용하기") }
+                        }) { Text("설정에서 허용하기") }
+                    }
                 }
-            }
-            (if (galleryMissing) "갤러리를 열 수 없어요." else problem)?.let {
-                Text(
-                    it, color = Color.White, textAlign = TextAlign.Center,
-                    modifier = Modifier.background(Color.Black.copy(alpha = 0.6f)).padding(16.dp)
-                )
+                (if (galleryMissing) "갤러리를 열 수 없어요." else problem)?.let {
+                    Text(
+                        it, color = Color.White, textAlign = TextAlign.Center,
+                        modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.7f)).padding(16.dp)
+                    )
+                }
             }
         }
 
@@ -162,21 +193,33 @@ internal fun BookCamera(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
-                Modifier.width(72.dp).clickable(role = Role.Button, onClick = onGallery).padding(vertical = 8.dp),
+                Modifier.width(72.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onGallery).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(Icons.Default.PhotoLibrary, null, tint = Color.White, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.height(4.dp))
                 Text("갤러리", color = Color.White, style = MaterialTheme.typography.labelMedium)
             }
+            val touch = remember { MutableInteractionSource() }
+            val pressed by touch.collectIsPressedAsState()
+            val core by animateFloatAsState(
+                if (pressed || taking) 0.8f else 1f,
+                spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium), label = "shutter"
+            )
             Box(
-                Modifier.size(76.dp).border(4.dp, Color.White, CircleShape).padding(8.dp).clip(CircleShape)
-                    .background(if (granted && !taking) Color.White else Color.Gray)
-                    .clickable(enabled = granted && !taking, role = Role.Button) { take() }
+                Modifier.size(80.dp).clip(CircleShape)
+                    .clickable(touch, indication = null, enabled = granted && !taking, role = Role.Button) { take() }
                     .semantics { contentDescription = "찍기" },
                 contentAlignment = Alignment.Center
             ) {
-                if (taking) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White)
+                Box(Modifier.fillMaxSize().border(3.5.dp, Color.White, CircleShape))
+                Box(
+                    Modifier.size(62.dp).graphicsLayer { scaleX = core; scaleY = core }.clip(CircleShape)
+                        .background(if (granted) Color.White else Color.White.copy(alpha = 0.35f))
+                )
+                if (taking) CircularProgressIndicator(
+                    Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.primaryContainer, strokeWidth = 3.5.dp
+                )
             }
             Box(Modifier.width(72.dp), contentAlignment = Alignment.Center) {
                 if (hasTorch) IconButton(onClick = { torch = !torch; controller.enableTorch(torch) }) {

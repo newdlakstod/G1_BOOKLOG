@@ -7,7 +7,22 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -30,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -42,13 +58,19 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.g1.booklog.ocr.Collected
 import com.g1.booklog.ocr.PageReader
 import com.g1.booklog.ocr.PageText
@@ -57,12 +79,17 @@ import com.g1.booklog.ocr.plusRange
 import com.g1.booklog.ui.theme.AccentPeach
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.sin
 
 private sealed interface PageState {
-    class Reading(val message: String) : PageState
+    class Reading(val message: String, val bitmap: Bitmap? = null) : PageState
     class Ready(val bitmap: Bitmap, val text: PageText) : PageState
     class Failed(val message: String, val canRetry: Boolean = false) : PageState
 }
+
+private enum class Stage { CAMERA, READING, FAILED, MARK, REVIEW }
 
 /** 책을 찍고, 사진 위에 손가락으로 밑줄을 그어 문장을 모으는 화면 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,6 +109,9 @@ fun UnderlineCaptureScreen(
     var collected by remember(photoUri) { mutableStateOf(emptyList<Collected>()) }
     var savedCount by rememberSaveable { mutableIntStateOf(0) }
     var confirmClose by remember { mutableStateOf(false) }
+    var justSaved by remember { mutableStateOf<Int?>(null) }
+    // 사진이 글에 맞춰 다가가는 첫 움직임은 사진마다 한 번만 보여 준다
+    var introduced by remember(photoUri) { mutableStateOf(false) }
 
     fun open(uri: Uri?) {
         page = PageState.Reading("")
@@ -104,11 +134,11 @@ fun UnderlineCaptureScreen(
     fun leave() {
         if (collected.isEmpty()) close() else confirmClose = true
     }
-    fun collect(text: PageText) {
+    fun collect(text: PageText): Int {
         val sentences = collected.map { it.text(text).trim() }.filter { it.isNotEmpty() }
         if (sentences.isNotEmpty()) onCollect(sentences)
         savedCount += sentences.size
-        collected = emptyList()
+        return sentences.size
     }
 
     // 사진을 찍는 동안 인식 모델을 미리 준비한다. 실패하면 사진을 읽을 때 다시 시도한다.
@@ -121,7 +151,7 @@ fun UnderlineCaptureScreen(
         reviewing = false
         page = try {
             val bitmap = PageReader.load(context, uri)
-            page = PageState.Reading("글자 인식을 준비하고 있어요.\n처음 한 번은 인터넷이 필요해요.")
+            page = PageState.Reading("글자 인식을 준비하고 있어요.\n처음 한 번은 인터넷이 필요해요.", bitmap)
             val ready = try {
                 PageReader.prepare(context); true
             } catch (e: TimeoutCancellationException) { false
@@ -129,7 +159,7 @@ fun UnderlineCaptureScreen(
             } catch (_: Exception) { false }
             if (!ready) PageState.Failed("글자 인식을 준비하지 못했어요.\n인터넷 연결을 확인하고 다시 시도해 주세요.", canRetry = true)
             else {
-                page = PageState.Reading("글자를 읽고 있어요")
+                page = PageState.Reading("글자를 읽고 있어요", bitmap)
                 val text = PageReader.read(bitmap)
                 if (text.isEmpty) PageState.Failed("글자를 찾지 못했어요.\n밝은 곳에서 책을 펴고 다시 찍어 주세요.")
                 else PageState.Ready(bitmap, text)
@@ -140,7 +170,19 @@ fun UnderlineCaptureScreen(
             PageState.Failed("사진을 읽지 못했어요.\n다시 찍거나 다른 사진을 골라 주세요.")
         }
     }
-    BackHandler { if (reviewing) reviewing = false else leave() }
+    BackHandler { if (justSaved == null) { if (reviewing) reviewing = false else leave() } }
+
+    val stage = if (photoUri == null) Stage.CAMERA else when (page) {
+        is PageState.Failed -> Stage.FAILED
+        is PageState.Ready -> if (reviewing && collected.isNotEmpty()) Stage.REVIEW else Stage.MARK
+        is PageState.Reading -> Stage.READING
+    }
+    val dark = stage == Stage.CAMERA || stage == Stage.READING
+    DarkSystemBars(dark)
+    val barInk by animateColorAsState(if (dark) Color.White else MaterialTheme.colorScheme.primary, label = "ink")
+    val ground by animateColorAsState(
+        if (dark) CaptureBlack else MaterialTheme.colorScheme.background, label = "ground"
+    )
 
     if (confirmClose) {
         AlertDialog(
@@ -153,29 +195,35 @@ fun UnderlineCaptureScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = ground,
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    Text(
-                        when {
-                            reviewing -> "문장 다듬기"
-                            photoUri == null -> if (savedCount > 0) "책 찍기 · ${savedCount}개 담음" else "책 찍기"
-                            savedCount > 0 -> "밑줄 긋기 · ${savedCount}개 담음"
-                            else -> "밑줄 긋기"
+                    val style = MaterialTheme.typography.titleMedium
+                    if (stage == Stage.CAMERA && savedCount > 0) {
+                        Row {
+                            Text("문장 ", style = style, color = barInk)
+                            RollingCount(savedCount, style, barInk)
+                            Text("개 담음", style = style, color = barInk)
+                        }
+                    } else Text(
+                        when (stage) {
+                            Stage.CAMERA, Stage.READING, Stage.FAILED -> "책 찍기"
+                            Stage.MARK -> "밑줄 긋기"
+                            Stage.REVIEW -> "문장 다듬기"
                         },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        style = style,
+                        color = barInk
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = { if (reviewing) reviewing = false else leave() }) {
-                        if (reviewing) Icon(Icons.AutoMirrored.Filled.ArrowBack, "사진으로", tint = MaterialTheme.colorScheme.primary)
-                        else Icon(Icons.Default.Close, "닫기", tint = MaterialTheme.colorScheme.primary)
+                        if (reviewing) Icon(Icons.AutoMirrored.Filled.ArrowBack, "사진으로", tint = barInk)
+                        else Icon(Icons.Default.Close, "닫기", tint = barInk)
                     }
                 },
                 actions = {
-                    if (photoUri != null && collected.isEmpty() && !reviewing) {
+                    if (stage == Stage.MARK && collected.isEmpty()) {
                         IconButton(onClick = { openGallery() }) {
                             Icon(Icons.Default.PhotoLibrary, "갤러리에서 고르기", tint = MaterialTheme.colorScheme.primary)
                         }
@@ -184,53 +232,72 @@ fun UnderlineCaptureScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = ground)
             )
         }
     ) { padding ->
-        val body = Modifier.fillMaxSize().padding(padding)
-        val state = page
-        when {
-            photoUri == null -> BookCamera(
-                onPhoto = { open(it) },
-                onGallery = { openGallery() },
-                galleryMissing = galleryMissing,
-                modifier = body
-            )
-            state is PageState.Failed -> Prompt(
-                message = state.message,
-                onCamera = { openCamera() }, onGallery = { openGallery() }, modifier = body,
-                onRetry = if (state.canRetry) ({ attempt++ }) else null
-            )
-            state is PageState.Ready && reviewing && collected.isNotEmpty() -> ReviewPage(
-                text = state.text,
-                collected = collected,
-                onCollectedChange = { collected = it; if (it.isEmpty()) reviewing = false },
-                onDone = { collect(state.text); close() },
-                onNextPage = { collect(state.text); reviewing = false; openCamera() },
-                modifier = body
-            )
-            state is PageState.Ready -> UnderlinePage(
-                bitmap = state.bitmap,
-                text = state.text,
-                collected = collected,
-                onCollectedChange = { collected = it },
-                onNext = { reviewing = true },
-                modifier = body
-            )
-            else -> Column(body, Arrangement.Center, Alignment.CenterHorizontally) {
-                CircularProgressIndicator()
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    (state as? PageState.Reading)?.message.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
+        AnimatedContent(
+            targetState = stage,
+            transitionSpec = {
+                val between = setOf(initialState, targetState)
+                when {
+                    // 다듬기는 옆에서 들어오고 옆으로 나간다
+                    Stage.REVIEW in between && Stage.MARK in between -> {
+                        val side = if (targetState == Stage.REVIEW) 1 else -1
+                        (slideInHorizontally { it / 4 * side } + fadeIn()) togetherWith
+                            (slideOutHorizontally { -it / 4 * side } + fadeOut())
+                    }
+                    else -> fadeIn(tween(260)) togetherWith fadeOut(tween(200))
+                }
+            },
+            label = "stage",
+            modifier = Modifier.fillMaxSize().padding(padding)
+        ) { shown ->
+            val body = Modifier.fillMaxSize()
+            // 사라지는 화면이 마지막 모습을 지키도록 그 단계의 상태를 붙잡아 둔다
+            val state = remember { mutableStateOf(page) }
+            if (shown == stage) state.value = page
+            when (shown) {
+                Stage.CAMERA -> BookCamera(
+                    onPhoto = { open(it) },
+                    onGallery = { openGallery() },
+                    galleryMissing = galleryMissing,
+                    modifier = body
                 )
+                Stage.READING -> (state.value as? PageState.Reading)?.let { ReadingPage(it.bitmap, it.message, body) }
+                Stage.FAILED -> (state.value as? PageState.Failed)?.let { failed ->
+                    Prompt(
+                        message = failed.message,
+                        onCamera = { openCamera() }, onGallery = { openGallery() }, modifier = body,
+                        onRetry = if (failed.canRetry) ({ attempt++ }) else null
+                    )
+                }
+                Stage.MARK -> (state.value as? PageState.Ready)?.let { ready ->
+                    UnderlinePage(
+                        bitmap = ready.bitmap,
+                        text = ready.text,
+                        collected = collected,
+                        onCollectedChange = { collected = it },
+                        onNext = { reviewing = true },
+                        modifier = body,
+                        introduce = !introduced,
+                        onIntroduced = { introduced = true }
+                    )
+                }
+                Stage.REVIEW -> (state.value as? PageState.Ready)?.let { ready ->
+                    ReviewPage(
+                        text = ready.text,
+                        collected = collected,
+                        onCollectedChange = { collected = it; if (it.isEmpty()) reviewing = false },
+                        onDone = { if (justSaved == null) justSaved = collect(ready.text) },
+                        onNextPage = { if (justSaved == null) { collect(ready.text); reviewing = false; openCamera() } },
+                        modifier = body
+                    )
+                }
             }
         }
     }
+    justSaved?.let { SavedCheck(it) { close() } }
 }
 
 @Composable
@@ -265,7 +332,9 @@ internal fun UnderlinePage(
     collected: List<Collected>,
     onCollectedChange: (List<Collected>) -> Unit,
     onNext: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    introduce: Boolean = false,
+    onIntroduced: () -> Unit = {}
 ) {
     var active by remember(text) { mutableStateOf<IntRange?>(null) }
     var drawing by remember(text) { mutableStateOf<IntRange?>(null) }
@@ -299,12 +368,19 @@ internal fun UnderlinePage(
                 change(collected.map { if (it == item) Collected(range, glued) else it })
                 active = range
             },
+            introduce = introduce,
+            onIntroduced = onIntroduced,
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
 
         // 고른 글이 바뀌어도 사진이 움직이지 않도록 높이를 고정한다
-        Column(Modifier.fillMaxWidth().height(156.dp).padding(horizontal = 16.dp)) {
+        Column(
+            Modifier.fillMaxWidth().height(172.dp)
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 20.dp)
+        ) {
             val preview = drawing
+            val quoting = preview != null || activeItem != null
             Text(
                 text = when {
                     preview != null -> text.textOf(preview, text.lineEnds(preview).filter(text::guessGlued).toSet())
@@ -313,13 +389,13 @@ internal fun UnderlinePage(
                     collected.isEmpty() -> "글자 아래에 밑줄을 그어 보세요.\n두 손가락으로 확대하고 옮길 수 있어요."
                     else -> "칠해진 글을 누르면 고치거나 지울 수 있어요."
                 },
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(
-                    alpha = if (preview != null || activeItem != null) 1f else 0.6f
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = if (quoting) FontFamily.Serif else FontFamily.Default
                 ),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (quoting) 1f else 0.65f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().height(60.dp).padding(top = 10.dp)
+                modifier = Modifier.fillMaxWidth().height(66.dp).padding(top = 14.dp)
             )
             Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (activeItem != null && preview == null) {
@@ -339,13 +415,21 @@ internal fun UnderlinePage(
             Button(
                 onClick = onNext,
                 enabled = collected.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) { Text(if (collected.isEmpty()) "다음" else "다음 · 문장 ${collected.size}개") }
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Text("다음")
+                if (collected.isNotEmpty()) {
+                    Text(" · 문장 ")
+                    RollingCount(collected.size)
+                    Text("개")
+                }
+            }
         }
     }
 }
 
 /** 모은 문장을 읽어 보고 고친 뒤 담는 단계 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ReviewPage(
     text: PageText,
@@ -362,7 +446,16 @@ internal fun ReviewPage(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             itemsIndexed(collected, key = { _, item -> item.range.toString() }) { index, item ->
+                // 카드가 차례로 떠오른다
+                val rise = remember { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    rise.animateTo(1f, tween(360, delayMillis = 60 * index.coerceAtMost(6), easing = FastOutSlowInEasing))
+                }
                 CollectedCard(
+                    modifier = Modifier.animateItemPlacement().graphicsLayer {
+                        alpha = rise.value
+                        translationY = (1f - rise.value) * 28.dp.toPx()
+                    },
                     item = item,
                     text = text,
                     onChange = { new -> onCollectedChange(collected.toMutableList().also { it[index] = new }) },
@@ -374,8 +467,8 @@ internal fun ReviewPage(
             Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(onClick = onNextPage, modifier = Modifier.weight(1f).height(48.dp)) { Text("담고 더 찍기") }
-            Button(onClick = onDone, modifier = Modifier.weight(1f).height(48.dp)) { Text("필사에 담기") }
+            OutlinedButton(onClick = onNextPage, modifier = Modifier.weight(1f).height(52.dp)) { Text("담고 더 찍기") }
+            Button(onClick = onDone, modifier = Modifier.weight(1f).height(52.dp)) { Text("필사에 담기") }
         }
     }
 }
@@ -396,8 +489,11 @@ private fun PhotoCanvas(
     onUnderline: (IntRange?) -> Unit,
     onTap: (Int?) -> Unit,
     onResize: (Collected, IntRange) -> Unit,
+    introduce: Boolean,
+    onIntroduced: () -> Unit,
     modifier: Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val latestCollected by rememberUpdatedState(collected)
     val latestActive by rememberUpdatedState(active)
@@ -416,12 +512,42 @@ private fun PhotoCanvas(
         val startZoom = remember(text, view) {
             (minOf(view.width / area.width, view.height / area.height) * 0.94f / fit).coerceIn(1f, 6f)
         }
-        var zoom by remember(text, view) { mutableFloatStateOf(startZoom) }
+        val startPan = Offset(bitmap.width / 2f - area.center.x, bitmap.height / 2f - area.center.y) * (fit * startZoom)
+        var zoom by remember(text, view) { mutableFloatStateOf(if (introduce) 1f else startZoom) }
         // 화면 가운데를 기준으로 한 사진 중심의 이동량
         var pan by remember(text, view) {
-            mutableStateOf(
-                Offset(bitmap.width / 2f - area.center.x, bitmap.height / 2f - area.center.y) * (fit * startZoom)
-            )
+            mutableStateOf(if (introduce) Offset.Zero else startPan)
+        }
+        var touched by remember(text) { mutableStateOf(false) }
+        // 찾은 글줄이 위에서부터 한 번 빛나 어디를 읽었는지 알려 준다
+        val reveal = remember(text) { Animatable(if (introduce) 0f else 1f) }
+        LaunchedEffect(text, view) {
+            if (!introduce) return@LaunchedEffect
+            launch { reveal.animateTo(1f, tween(1100, easing = LinearEasing)); onIntroduced() }
+            animate(0f, 1f, animationSpec = tween(620, easing = FastOutSlowInEasing)) { t, _ ->
+                if (!touched) {
+                    zoom = 1f + (startZoom - 1f) * t
+                    pan = startPan * t
+                }
+            }
+        }
+        // 방금 고른 글에 형광펜이 왼쪽에서 오른쪽으로 칠해진다
+        val inkOf = active?.range
+        val ink = remember(text) { Animatable(1f) }
+        var inked by remember(text) { mutableStateOf(collected.map { it.range }) }
+        LaunchedEffect(inkOf) {
+            if (inkOf != null && inkOf !in inked) {
+                ink.snapTo(0f)
+                inked = collected.map { it.range }
+                ink.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+            } else inked = collected.map { it.range }
+        }
+        val gripPop = remember(text) { Animatable(1f) }
+        LaunchedEffect(inkOf) {
+            if (inkOf != null) {
+                gripPop.snapTo(0f)
+                gripPop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+            }
         }
         val stroke = remember(text) { mutableStateListOf<Offset>() }
         var picked by remember(text) { mutableStateOf<IntRange?>(null) }
@@ -453,6 +579,7 @@ private fun PhotoCanvas(
             Modifier.fillMaxSize().pointerInput(text, view) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
+                    touched = true
                     val item = latestActive?.takeIf { it.edited == null }
                     val grip = item?.let {
                         Grip.entries.map { g -> g to (gripAt(item.range, g) - down.position).getDistance() }
@@ -492,6 +619,7 @@ private fun PhotoCanvas(
                                 if (change != null && change.positionChanged()) {
                                     if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
                                     if (moved) {
+                                        val before = picked
                                         finger = change.position
                                         if (item != null && grip != null) {
                                             picked = text.wordNear(toPage(change.position + grabbedAt))
@@ -499,6 +627,10 @@ private fun PhotoCanvas(
                                         } else {
                                             stroke += change.position
                                             picked = text.wordsUnder(stroke.map(::toPage))
+                                        }
+                                        // 단어가 하나 더 잡힐 때마다 손끝에 알린다
+                                        if (picked != before && picked != null) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
                                         latestDrawing(picked)
                                     }
@@ -523,10 +655,13 @@ private fun PhotoCanvas(
             val scale = fit * zoom
             fun DrawScope.drawPage() = withTransform({ translate(o.x, o.y); scale(scale, scale, Offset.Zero) }) {
                 drawImage(image)
+                if (reveal.value < 1f) drawReveal(text, reveal.value, pickColor)
                 collected.forEach { item ->
-                    if (!(resizing && item == active)) {
-                        drawMarks(text, item.range, AccentPeach, if (item == active) 0.42f else 0.26f)
-                    }
+                    if (!(resizing && item == active)) drawMarks(
+                        text, item.range, AccentPeach,
+                        alpha = if (item == active) 0.42f else 0.26f,
+                        progress = if (item == active) ink.value else 1f
+                    )
                 }
                 picked?.let { drawMarks(text, it, pickColor, 0.32f) }
             }
@@ -536,8 +671,8 @@ private fun PhotoCanvas(
                 val range = if (resizing) picked ?: active.range else active.range
                 Grip.entries.forEach { grip ->
                     val c = gripAt(range, grip)
-                    drawCircle(rimColor, 9.dp.toPx(), c)
-                    drawCircle(pickColor, 7.dp.toPx(), c)
+                    drawCircle(rimColor, 9.dp.toPx() * gripPop.value, c)
+                    drawCircle(pickColor, 7.dp.toPx() * gripPop.value, c)
                 }
             }
             if (stroke.size >= 2) {
@@ -586,25 +721,46 @@ private fun PageText.bounds(): Rect {
     return Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
 }
 
-/** 고른 단어들을 줄마다 칠하고 밑줄을 긋는다. */
-private fun DrawScope.drawMarks(text: PageText, range: IntRange, color: Color, alpha: Float) {
-    text.perRow(range).forEach { row ->
+/** 한 줄에 놓인 단어들을 감싸는 면 */
+private fun rowArea(text: PageText, row: IntRange) = Path().apply {
+    val a = text.words[row.first]
+    moveTo(a.topLeft.x, a.topLeft.y)
+    for (i in row) text.words[i].topRight.let { lineTo(it.x, it.y) }
+    for (i in row.reversed()) text.words[i].bottomRight.let { lineTo(it.x, it.y) }
+    lineTo(a.bottomLeft.x, a.bottomLeft.y)
+    close()
+}
+
+/** 찾은 줄이 위에서 아래로 차례로 켜졌다 꺼진다. */
+private fun DrawScope.drawReveal(text: PageText, progress: Float, color: Color) {
+    val rows = text.perRow(text.words.indices)
+    rows.forEachIndexed { i, row ->
+        val start = 0.6f * i / rows.size
+        val t = ((progress - start) / 0.4f).coerceIn(0f, 1f)
+        val glow = sin(t * PI.toFloat())
+        if (glow > 0.01f) drawPath(rowArea(text, row), color.copy(alpha = 0.3f * glow))
+    }
+}
+
+/** 고른 단어들을 줄마다 칠하고 밑줄을 긋는다. [progress]만큼만 왼쪽부터, 윗줄부터 칠한다. */
+private fun DrawScope.drawMarks(text: PageText, range: IntRange, color: Color, alpha: Float, progress: Float = 1f) {
+    val rows = text.perRow(range)
+    rows.forEachIndexed { n, row ->
+        val part = (progress * rows.size - n).coerceIn(0f, 1f)
+        if (part == 0f) return@forEachIndexed
         val a = text.words[row.first]
         val b = text.words[row.last]
-        val area = Path().apply {
-            moveTo(a.topLeft.x, a.topLeft.y)
-            for (i in row) text.words[i].topRight.let { lineTo(it.x, it.y) }
-            for (i in row.reversed()) text.words[i].bottomRight.let { lineTo(it.x, it.y) }
-            lineTo(a.bottomLeft.x, a.bottomLeft.y)
-            close()
-        }
-        drawPath(area, color.copy(alpha = alpha))
         val underline = Path().apply {
             moveTo(a.bottomLeft.x, a.bottomLeft.y)
             for (i in row) text.words[i].bottomRight.let { lineTo(it.x, it.y) }
         }
         val thickness = (b.bottomRight.y - b.topRight.y).coerceAtLeast(12f) * 0.1f
-        drawPath(underline, color, style = Stroke(thickness, cap = StrokeCap.Round))
+        val left = minOf(a.topLeft.x, a.bottomLeft.x) - thickness
+        val right = maxOf(b.topRight.x, b.bottomRight.x) + thickness
+        clipRect(left, -1e6f, left + (right - left) * part, 1e6f) {
+            drawPath(rowArea(text, row), color.copy(alpha = alpha))
+            drawPath(underline, color, style = Stroke(thickness, cap = StrokeCap.Round))
+        }
     }
 }
 
@@ -614,19 +770,25 @@ private fun CollectedCard(
     item: Collected,
     text: PageText,
     onChange: (Collected) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(start = 12.dp, top = 4.dp, bottom = 10.dp)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .drawBehind { drawRect(AccentPeach, size = Size(4.dp.toPx(), size.height)) }
+            .padding(start = 20.dp, top = 10.dp, end = 4.dp, bottom = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
             BasicTextField(
                 value = item.text(text),
                 onValueChange = { onChange(item.copy(edited = it)) },
                 modifier = Modifier.weight(1f).padding(top = 10.dp),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontFamily = FontFamily.Serif,
+                    lineHeight = 27.sp
+                ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
             )
             IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
