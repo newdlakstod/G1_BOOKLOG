@@ -51,7 +51,8 @@ fun HomeScreen(
     onAddBook: () -> Unit,
     darkTheme: Boolean = false,
     onToggleTheme: () -> Unit = {},
-    onProfile: () -> Unit = {}
+    onProfile: () -> Unit = {},
+    onCapture: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var bookToDelete by remember { mutableStateOf<Book?>(null) }
@@ -92,6 +93,13 @@ fun HomeScreen(
                     )
                 },
                 actions = {
+                    IconButton(onClick = onCapture) {
+                        Icon(
+                            imageVector = Icons.Default.PhotoCamera,
+                            contentDescription = "책 찍어 필사하기",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     IconButton(onClick = onToggleTheme) {
                         Icon(
                             imageVector = if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,

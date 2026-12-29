@@ -26,7 +26,10 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.data.model.ENTRY_SEP
+import com.g1.booklog.data.model.Highlight
 import com.g1.booklog.data.model.ReadingStatus
+import com.g1.booklog.data.model.encodeHighlights
+import com.g1.booklog.data.model.parseHighlights
 import com.g1.booklog.ui.theme.StarColor
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import java.text.SimpleDateFormat
@@ -52,7 +55,9 @@ fun BookDetailScreen(
     bookId: Long,
     viewModel: BookViewModel,
     onNavigateBack: () -> Unit,
-    onEditBook: (Long) -> Unit = {}
+    onEditBook: (Long) -> Unit = {},
+    /** 촬영 화면이 화면 전체를 쓰는 동안 true */
+    onCapturing: (Boolean) -> Unit = {}
 ) {
     val bookFromDb by viewModel.getBookById(bookId).collectAsState(initial = null)
 
@@ -73,12 +78,12 @@ fun BookDetailScreen(
         mutableStateOf(parseMemoEntries(book.memo).map { it.content }.filter { it.isNotBlank() })
     }
     var highlightEntries by remember(book.id) {
-        mutableStateOf(book.highlights.split(ENTRY_SEP).filter { it.isNotBlank() })
+        mutableStateOf(parseHighlights(book.highlights))
     }
 
     fun saveAndBack() {
         val encodedMemo = memoEntries.filter { it.isNotBlank() }.joinToString(ENTRY_SEP)
-        val encodedHighlights = highlightEntries.filter { it.isNotBlank() }.joinToString(ENTRY_SEP)
+        val encodedHighlights = encodeHighlights(highlightEntries)
         viewModel.updateBook(book.copy(review = reviewText, memo = encodedMemo, highlights = encodedHighlights))
         scope.launch {
             snackbarHostState.showSnackbar("저장됐습니다")
@@ -103,10 +108,21 @@ fun BookDetailScreen(
     val scrollState = rememberScrollState()
     var capturing by rememberSaveable { mutableStateOf(false) }
     if (capturing) {
+        val latestOnCapturing by rememberUpdatedState(onCapturing)
+        DisposableEffect(Unit) {
+            latestOnCapturing(true)
+            onDispose { latestOnCapturing(false) }
+        }
+        val uiState by viewModel.uiState.collectAsState()
         UnderlineCaptureScreen(
-            onCollect = { sentences ->
-                highlightEntries = highlightEntries.filter { it.isNotBlank() } + sentences
-                viewModel.appendHighlights(book.id, sentences)
+            // 지난해 책장으로 옮긴 책은 목록에 없으므로 지금 보는 책을 넣어 준다
+            books = remember(uiState.allBooks, book.id) {
+                (listOf(book) + uiState.allBooks.filter { it.id != book.id }).map { it.toShelfBook() }
+            },
+            startBookId = book.id,
+            onCollect = { id, sentences ->
+                if (id == book.id) highlightEntries = highlightEntries.filter { it.text.isNotBlank() } + sentences
+                viewModel.appendHighlights(id, sentences)
             },
             onClose = { capturing = false }
         )
@@ -503,8 +519,8 @@ private fun MemoSection(
 
 @Composable
 private fun HighlightSection(
-    entries: List<String>,
-    onEntriesChange: (List<String>) -> Unit,
+    entries: List<Highlight>,
+    onEntriesChange: (List<Highlight>) -> Unit,
     onCapture: () -> Unit
 ) {
     Column(modifier = Modifier.padding(16.dp)) {
@@ -518,7 +534,7 @@ private fun HighlightSection(
                 IconButton(onClick = onCapture) {
                     Icon(Icons.Default.PhotoCamera, "사진에 밑줄 그어 추가", modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = { onEntriesChange(entries + "") }) {
+                IconButton(onClick = { onEntriesChange(entries + Highlight("")) }) {
                     Icon(Icons.Default.Add, "필사 추가", modifier = Modifier.size(20.dp))
                 }
             }
@@ -534,11 +550,11 @@ private fun HighlightSection(
                 Text("책을 찍고 밑줄을 그어 남겨보세요")
             }
         } else {
-            entries.forEachIndexed { index, content ->
+            entries.forEachIndexed { index, entry ->
                 Spacer(modifier = Modifier.height(8.dp))
                 HighlightEntryCard(
-                    content = content,
-                    onContentChange = { newContent ->
+                    entry = entry,
+                    onChange = { newContent ->
                         onEntriesChange(entries.toMutableList().also { it[index] = newContent })
                     },
                     onDelete = {
@@ -553,10 +569,11 @@ private fun HighlightSection(
 
 @Composable
 private fun HighlightEntryCard(
-    content: String,
-    onContentChange: (String) -> Unit,
+    entry: Highlight,
+    onChange: (Highlight) -> Unit,
     onDelete: () -> Unit
 ) {
+    val content = entry.text
     val textColor = MaterialTheme.colorScheme.onSurface
     val hintColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
     val accentColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
@@ -579,22 +596,30 @@ private fun HighlightEntryCard(
                 .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            BasicTextField(
-                value = content,
-                onValueChange = onContentChange,
-                modifier = Modifier.weight(1f),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = textColor,
-                    lineHeight = 22.sp
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                decorationBox = { inner ->
-                    if (content.isEmpty()) {
-                        Text("기억하고 싶은 구절을 입력하세요", style = MaterialTheme.typography.bodyMedium, color = hintColor)
+            Column(Modifier.weight(1f)) {
+                BasicTextField(
+                    value = content,
+                    onValueChange = { onChange(entry.copy(text = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = textColor,
+                        lineHeight = 22.sp
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    decorationBox = { inner ->
+                        if (content.isEmpty()) {
+                            Text("기억하고 싶은 구절을 입력하세요", style = MaterialTheme.typography.bodyMedium, color = hintColor)
+                        }
+                        inner()
                     }
-                    inner()
-                }
-            )
+                )
+                Spacer(Modifier.height(8.dp))
+                PageField(
+                    value = entry.page?.toString().orEmpty(),
+                    onValueChange = { onChange(entry.copy(page = it.toIntOrNull())) },
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
             IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
                 Icon(
                     Icons.Default.Close, "삭제",
@@ -648,3 +673,7 @@ private fun MemoEntryCard(
         }
     }
 }
+
+/** 문장을 담을 책을 고르는 목록에 쓰는 모양 */
+internal fun Book.toShelfBook() =
+    ShelfBook(id, title, author, coverImageUrl, reading = status == ReadingStatus.READING)

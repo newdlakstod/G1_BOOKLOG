@@ -36,6 +36,7 @@ sealed class Screen(val route: String) {
     object Stats        : Screen("stats")
     object Note         : Screen("note")
     object BookSearch   : Screen("book_search")
+    object Capture      : Screen("capture")
     object AddBook      : Screen("add_book")
     object Profile      : Screen("profile")
     object Friends      : Screen("friends")
@@ -87,6 +88,9 @@ fun BookLogNavGraph(
                     restoreState = true
                 }
             }
+            // 촬영 화면은 상태 표시줄 뒤까지 어둡게 채운다
+            var capturingInDetail by remember { mutableStateOf(false) }
+            val fullScreen = capturingInDetail || currentRoute == Screen.Capture.route
             Row(modifier = Modifier.fillMaxSize()) {
                 if (!isCompact && currentRoute in topLevelRoutes) {
                     NavigationRailBar(currentRoute = currentRoute, onNavigate = navigate)
@@ -103,7 +107,7 @@ fun BookLogNavGraph(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
+                        .then(if (fullScreen) Modifier else Modifier.padding(innerPadding))
                 ) {
                     NavHost(
                         navController = navController,
@@ -116,7 +120,8 @@ fun BookLogNavGraph(
                                 onAddBook   = { navController.navigate(Screen.BookSearch.route) },
                                 darkTheme   = darkTheme,
                                 onToggleTheme = onToggleTheme,
-                                onProfile   = { navController.navigate(Screen.Profile.route) }
+                                onProfile   = { navController.navigate(Screen.Profile.route) },
+                                onCapture   = { navController.navigate(Screen.Capture.route) }
                             )
                         }
 
@@ -142,7 +147,17 @@ fun BookLogNavGraph(
                         composable(Screen.Note.route) {
                             ReadingNoteScreen(
                                 viewModel = viewModel,
+                                onCapture = { navController.navigate(Screen.Capture.route) },
                                 onBookClick = { navController.navigate(Screen.BookDetail.createRoute(it)) }
+                            )
+                        }
+
+                        composable(Screen.Capture.route) {
+                            val uiState by viewModel.uiState.collectAsState()
+                            UnderlineCaptureScreen(
+                                books = remember(uiState.allBooks) { uiState.allBooks.map { it.toShelfBook() } },
+                                onCollect = { id, sentences -> viewModel.appendHighlights(id, sentences) },
+                                onClose = { navController.popBackStack(Screen.Capture.route, inclusive = true) }
                             )
                         }
 
@@ -215,6 +230,7 @@ fun BookLogNavGraph(
                                 bookId = bookId,
                                 viewModel = viewModel,
                                 onNavigateBack = { navController.popBackStack() },
+                                onCapturing = { capturingInDetail = it },
                                 onEditBook = { navController.navigate(Screen.EditBook.createRoute(it)) }
                             )
                         }

@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.data.model.BookGenre
-import com.g1.booklog.data.model.ENTRY_SEP
+import com.g1.booklog.data.model.Highlight
 import com.g1.booklog.data.model.ReadingRecord
 import com.g1.booklog.data.model.ReadingStatus
+import com.g1.booklog.data.model.encodeHighlights
+import com.g1.booklog.data.model.parseHighlights
 import com.g1.booklog.data.network.GoogleBookItem
 import com.g1.booklog.data.network.GoogleBooksApi
 import com.g1.booklog.data.network.GoogleImageSearch
@@ -248,10 +250,9 @@ class BookViewModel(
     }
 
     /** 필사만 바로 저장한다. 상세 화면에서 편집 중인 다른 값은 건드리지 않는다. */
-    fun appendHighlights(bookId: Long, sentences: List<String>) = viewModelScope.launch {
+    fun appendHighlights(bookId: Long, sentences: List<Highlight>) = viewModelScope.launch {
         val book = repository.getBookById(bookId).first() ?: return@launch
-        val entries = book.highlights.split(ENTRY_SEP).filter { it.isNotBlank() } + sentences
-        repository.updateBook(book.copy(highlights = entries.joinToString(ENTRY_SEP)))
+        repository.updateBook(book.copy(highlights = encodeHighlights(parseHighlights(book.highlights) + sentences)))
     }
 
     fun updateStatus(book: Book, status: ReadingStatus) = viewModelScope.launch {

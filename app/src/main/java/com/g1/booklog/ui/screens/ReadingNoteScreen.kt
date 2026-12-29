@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
-import com.g1.booklog.data.model.ENTRY_SEP
+import com.g1.booklog.data.model.parseHighlights
 import com.g1.booklog.data.model.ReadingStatus
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import java.text.SimpleDateFormat
@@ -43,7 +44,8 @@ enum class NoteSortOrder(val label: String) {
 @Composable
 fun ReadingNoteScreen(
     viewModel: BookViewModel,
-    onBookClick: (Long) -> Unit
+    onBookClick: (Long) -> Unit,
+    onCapture: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var sortOrder by remember { mutableStateOf(NoteSortOrder.UPDATED) }
@@ -70,6 +72,9 @@ fun ReadingNoteScreen(
                     )
                 },
                 actions = {
+                    IconButton(onClick = onCapture) {
+                        Icon(Icons.Default.PhotoCamera, "책 찍어 필사하기", tint = MaterialTheme.colorScheme.primary)
+                    }
                     Box {
                         IconButton(onClick = { showSortMenu = true }) {
                             Icon(Icons.Default.Sort, "정렬", tint = MaterialTheme.colorScheme.primary)
@@ -240,7 +245,7 @@ private fun NoteCard(book: Book, onClick: () -> Unit) {
                 }
 
                 // 필사 개수
-                val highlightCount = book.highlights.split(ENTRY_SEP).count { it.isNotBlank() }
+                val highlightCount = parseHighlights(book.highlights).size
                 if (highlightCount > 0) {
                     Text(
                         text = "필사 ${highlightCount}개",

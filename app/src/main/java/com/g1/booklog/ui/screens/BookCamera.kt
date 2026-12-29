@@ -5,12 +5,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Size
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -59,6 +63,8 @@ internal fun BookCamera(
     onPhoto: (Uri) -> Unit,
     onGallery: () -> Unit,
     galleryMissing: Boolean,
+    /** 고르거나 찍은 사진을 여는 중 */
+    opening: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -76,14 +82,22 @@ internal fun BookCamera(
 
     Column(modifier.background(CaptureBlack)) {
         var problem by remember { mutableStateOf<String?>(null) }
-        var taking by remember { mutableStateOf(false) }
+        var shooting by remember { mutableStateOf(false) }
+        val taking = shooting || opening
         var torch by remember { mutableStateOf(false) }
         var hasTorch by remember { mutableStateOf(false) }
         val controller = remember {
             LifecycleCameraController(context).apply {
                 cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
                 setEnabledUseCases(CameraController.IMAGE_CAPTURE)
-                imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+                // 글자를 읽는 데 넉넉한 크기까지만 찍어, 찍고 나서 기다리는 시간을 줄인다
+                imageCaptureMode = ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+                imageCaptureResolutionSelector = ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(
+                        ResolutionStrategy(Size(2800, 2100), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                    )
+                    .build()
             }
         }
 
@@ -128,7 +142,7 @@ internal fun BookCamera(
                     )
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = flash }.background(Color.White))
                     Text(
-                        if (taking) "그대로 잠깐만요" else "책 한 쪽을 프레임에 맞춰 주세요",
+                        if (shooting) "그대로 잠깐만요" else "책 한 쪽을 프레임에 맞춰 주세요",
                         color = Color.White,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp)
@@ -162,7 +176,7 @@ internal fun BookCamera(
         val view = LocalView.current
         fun take() {
             if (taking) return
-            taking = true
+            shooting = true
             problem = null
             view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             val file = PageReader.newPhotoFile(context)
@@ -172,17 +186,17 @@ internal fun BookCamera(
                     ContextCompat.getMainExecutor(context),
                     object : ImageCapture.OnImageSavedCallback {
                         override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                            taking = false
+                            shooting = false
                             onPhoto(Uri.fromFile(file))
                         }
                         override fun onError(e: ImageCaptureException) {
-                            taking = false
+                            shooting = false
                             problem = "사진을 찍지 못했어요. 다시 눌러 주세요."
                         }
                     }
                 )
             } catch (_: IllegalStateException) {
-                taking = false
+                shooting = false
                 problem = "카메라가 아직 준비되지 않았어요."
             }
         }

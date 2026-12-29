@@ -3,7 +3,6 @@ package com.g1.booklog.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -20,30 +19,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-/** 촬영과 인식 화면의 어두운 바탕 */
+/** 촬영 화면의 어두운 바탕 */
 internal val CaptureBlack = Color(0xFF101413)
 
 private tailrec fun Context.activity(): Activity? = when (this) {
@@ -113,72 +104,6 @@ internal fun BookFrame(snapped: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** 찍은 사진 위로 빛줄기가 오르내리며 글자를 읽는 화면 */
-@Composable
-internal fun ReadingPage(bitmap: Bitmap?, message: String, modifier: Modifier = Modifier) {
-    val sweep by rememberInfiniteTransition(label = "scan").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sweep"
-    )
-    val beam = MaterialTheme.colorScheme.primaryContainer
-    Column(modifier.background(CaptureBlack)) {
-        val image = remember(bitmap) { bitmap?.asImageBitmap() }
-        Canvas(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
-            if (image == null) return@Canvas
-            val s = minOf(size.width / image.width, size.height / image.height)
-            val w = image.width * s
-            val h = image.height * s
-            val at = Offset((size.width - w) / 2, (size.height - h) / 2)
-            drawImage(
-                image,
-                dstOffset = IntOffset(at.x.toInt(), at.y.toInt()),
-                dstSize = IntSize(w.toInt(), h.toInt())
-            )
-            drawRect(Color.Black.copy(alpha = 0.38f), at, Size(w, h))
-            val y = at.y + h * sweep
-            val glow = 72.dp.toPx()
-            clipRect(at.x, at.y, at.x + w, at.y + h) {
-                drawRect(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, beam.copy(alpha = 0.38f), Color.Transparent), y - glow, y + glow
-                    ),
-                    Offset(at.x, y - glow), Size(w, glow * 2)
-                )
-                drawLine(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color.White, Color.Transparent), at.x, at.x + w
-                    ),
-                    Offset(at.x, y), Offset(at.x + w, y), 2.dp.toPx()
-                )
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(128.dp), contentAlignment = Alignment.Center) {
-            ShimmerText(message, MaterialTheme.typography.bodyLarge)
-        }
-    }
-}
-
-/** 글자 위로 빛이 지나가는 안내글 */
-@Composable
-internal fun ShimmerText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
-    val x by rememberInfiniteTransition(label = "shimmer").animateFloat(
-        -0.4f, 1.4f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "x"
-    )
-    var width by remember { mutableIntStateOf(1) }
-    val dim = Color.White.copy(alpha = 0.5f)
-    Text(
-        text,
-        style = style.copy(
-            brush = Brush.linearGradient(
-                listOf(dim, Color.White, dim),
-                Offset(width * (x - 0.25f), 0f), Offset(width * (x + 0.25f), 0f)
-            )
-        ),
-        textAlign = TextAlign.Center,
-        onTextLayout = { width = it.size.width.coerceAtLeast(1) },
-        modifier = modifier
-    )
-}
-
 /** 숫자가 바뀌면 위로 굴러 넘어가는 개수 */
 @Composable
 internal fun RollingCount(count: Int, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified) {
@@ -194,7 +119,7 @@ internal fun RollingCount(count: Int, style: TextStyle = LocalTextStyle.current,
 
 /** 다 담았을 때 원이 튀어 오르고 체크가 그려진다. 끝나면 [onEnd]를 부른다. */
 @Composable
-internal fun SavedCheck(count: Int, onEnd: () -> Unit) {
+internal fun SavedCheck(message: String, onEnd: () -> Unit) {
     val pop = remember { Animatable(0f) }
     val draw = remember { Animatable(0f) }
     val end by rememberUpdatedState(onEnd)
@@ -203,7 +128,7 @@ internal fun SavedCheck(count: Int, onEnd: () -> Unit) {
     }
     LaunchedEffect(Unit) {
         draw.animateTo(1f, tween(380, delayMillis = 160, easing = FastOutSlowInEasing))
-        kotlinx.coroutines.delay(520)
+        kotlinx.coroutines.delay(420)
         end()
     }
     Column(
@@ -226,6 +151,6 @@ internal fun SavedCheck(count: Int, onEnd: () -> Unit) {
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("문장 ${count}개를 필사에 담았어요", style = MaterialTheme.typography.titleMedium)
+        Text(message, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
     }
 }

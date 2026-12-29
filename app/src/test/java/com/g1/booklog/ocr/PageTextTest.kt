@@ -150,4 +150,33 @@ class PageTextTest {
     @Test fun `줄 사이로 처지게 그어도 윗줄을 고른다`() {
         assertEquals("좋은 문장에", page().pick(stroke(100f, 260f, 1f, below = 40f)))
     }
+
+    /** 본문 다섯 줄 아래나 위에 [extra]줄을 둔다. */
+    private fun numbered(vararg extra: Pair<String, Float>, left: Float = 0f) =
+        (listOf("나는 기억을 믿지", "않는다. 그래도 책은", "나를 믿는다. 좋은", "문장에 밑줄을 긋고", "기억을 1998 남긴다.")
+            .mapIndexed { i, t -> t to i.toFloat() } + extra).map { (t, row) ->
+            line(t, row).map { w ->
+                fun m(p: Pt) = Pt(p.x + left, p.y)
+                OcrWord(w.text, m(w.topLeft), m(w.topRight), m(w.bottomRight), m(w.bottomLeft))
+            }
+        }
+
+    @Test fun `아래나 위에 떨어진 쪽 번호를 읽는다`() {
+        assertEquals(123, PageText(numbered("123" to 6f)).pageNumber(0))
+        assertEquals(45, PageText(numbered("- 45 -".replace(" ", "") to 6f)).pageNumber(0))
+        assertEquals(87, PageText(numbered("첫째 장 87" to -2f)).pageNumber(0))
+    }
+
+    @Test fun `본문 속 숫자는 쪽 번호가 아니다`() {
+        assertNull(PageText(numbered()).pageNumber(0))
+        assertNull(PageText(numbered("모두 1998" to 5f)).pageNumber(0))
+    }
+
+    @Test fun `펼친 두 쪽은 쪽마다 번호가 다르다`() {
+        val both = PageText(numbered("12" to 6f) + numbered("13" to 6f, left = 1200f))
+        assertEquals(12, both.pageNumber(0))
+        assertEquals(13, both.pageNumber(both.words.lastIndex))
+        val right = PageText(numbered("" to 6f) + numbered("13" to 6f, left = 1200f))
+        assertEquals(12, right.pageNumber(0))
+    }
 }

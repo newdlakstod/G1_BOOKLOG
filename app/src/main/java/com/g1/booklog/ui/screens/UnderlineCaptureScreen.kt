@@ -1,6 +1,7 @@
 package com.g1.booklog.ui.screens
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -11,7 +12,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -24,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -71,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.g1.booklog.data.model.Highlight
 import com.g1.booklog.ocr.Collected
 import com.g1.booklog.ocr.PageReader
 import com.g1.booklog.ocr.PageText
@@ -79,42 +81,56 @@ import com.g1.booklog.ocr.plusRange
 import com.g1.booklog.ui.theme.AccentPeach
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 private sealed interface PageState {
-    class Reading(val message: String, val bitmap: Bitmap? = null) : PageState
-    class Ready(val bitmap: Bitmap, val text: PageText) : PageState
+    /** 사진을 여는 중 */
+    data object Opening : PageState
+    /** 사진은 열렸고, [text]는 뒤에서 읽는 동안 null이다 */
+    class Open(val bitmap: Bitmap, val text: PageText? = null) : PageState
     class Failed(val message: String, val canRetry: Boolean = false) : PageState
 }
 
-private enum class Stage { CAMERA, READING, FAILED, MARK, REVIEW }
+private enum class Stage { CAMERA, FAILED, MARK, REVIEW }
+
+private const val LAST_BOOK = "last_book"
 
 /** 책을 찍고, 사진 위에 손가락으로 밑줄을 그어 문장을 모으는 화면 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UnderlineCaptureScreen(
-    onCollect: (List<String>) -> Unit,
-    onClose: () -> Unit
+    books: List<ShelfBook>,
+    onCollect: (bookId: Long, sentences: List<Highlight>) -> Unit,
+    onClose: () -> Unit,
+    /** 책 상세에서 열었으면 그 책 */
+    startBookId: Long? = null,
+    /** 책장에 없는 제목을 바로 넣고 새 id를 돌려준다. null이면 고르기만 한다. */
+    onAddBook: ((String) -> Long)? = null
 ) {
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("underline", Context.MODE_PRIVATE) }
+    var chosenBook by rememberSaveable { mutableStateOf(startBookId) }
+    // 고르지 않았으면 지난번에 담은 책, 그것도 없으면 하나뿐인 읽는 중인 책
+    val book = books.firstOrNull { it.id == chosenBook }
+        ?: books.firstOrNull { it.id == prefs.getLong(LAST_BOOK, -1) }
+        ?: books.singleOrNull { it.reading }
+    var pickingBook by remember { mutableStateOf(false) }
     // null이면 촬영 화면. 갤러리에 다녀오는 동안 앱이 정리돼도 고른 사진을 이어서 연다
     var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var galleryMissing by remember { mutableStateOf(false) }
 
-    var page by remember { mutableStateOf<PageState>(PageState.Reading("")) }
+    var page by remember { mutableStateOf<PageState>(PageState.Opening) }
     var attempt by remember { mutableIntStateOf(0) }
     var reviewing by remember { mutableStateOf(false) }
     var collected by remember(photoUri) { mutableStateOf(emptyList<Collected>()) }
     var savedCount by rememberSaveable { mutableIntStateOf(0) }
     var confirmClose by remember { mutableStateOf(false) }
-    var justSaved by remember { mutableStateOf<Int?>(null) }
-    // 사진이 글에 맞춰 다가가는 첫 움직임은 사진마다 한 번만 보여 준다
-    var introduced by remember(photoUri) { mutableStateOf(false) }
+    var justSaved by remember { mutableStateOf<String?>(null) }
+    // 사진에서 읽은 쪽수 대신 손으로 적은 쪽수. null이면 읽은 값을 쓴다
+    var typedPage by remember(photoUri) { mutableStateOf<String?>(null) }
 
     fun open(uri: Uri?) {
-        page = PageState.Reading("")
+        page = PageState.Opening
         photoUri = uri
     }
     fun openCamera() = open(null)
@@ -134,24 +150,32 @@ fun UnderlineCaptureScreen(
     fun leave() {
         if (collected.isEmpty()) close() else confirmClose = true
     }
-    fun collect(text: PageText): Int {
-        val sentences = collected.map { it.text(text).trim() }.filter { it.isNotEmpty() }
-        if (sentences.isNotEmpty()) onCollect(sentences)
+    /** 고른 책에 담는다. 책을 아직 고르지 않았으면 고르게 하고 false */
+    fun collect(text: PageText): Boolean {
+        val to = book
+        if (to == null) { pickingBook = true; return false }
+        val sentences = collected.map {
+            Highlight(it.text(text).trim(), if (typedPage != null) typedPage?.toIntOrNull() else text.pageNumber(it.range.first))
+        }.filter { it.text.isNotEmpty() }
+        if (sentences.isNotEmpty()) onCollect(to.id, sentences)
+        prefs.edit().putLong(LAST_BOOK, to.id).apply()
         savedCount += sentences.size
-        return sentences.size
+        return true
     }
 
     // 사진을 찍는 동안 인식 모델을 미리 준비한다. 실패하면 사진을 읽을 때 다시 시도한다.
     LaunchedEffect(Unit) {
-        try { PageReader.prepare(context) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        try { PageReader.prepare(context); PageReader.warmUp() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
+    DisposableEffect(Unit) { onDispose { PageReader.release() } }
     LaunchedEffect(photoUri, attempt) {
         val uri = photoUri ?: return@LaunchedEffect
-        page = PageState.Reading("사진을 여는 중이에요")
+        page = PageState.Opening
         reviewing = false
         page = try {
             val bitmap = PageReader.load(context, uri)
-            page = PageState.Reading("글자 인식을 준비하고 있어요.\n처음 한 번은 인터넷이 필요해요.", bitmap)
+            // 글자를 읽는 동안에도 바로 그을 수 있게 사진부터 보여 준다
+            page = PageState.Open(bitmap)
             val ready = try {
                 PageReader.prepare(context); true
             } catch (e: TimeoutCancellationException) { false
@@ -159,10 +183,9 @@ fun UnderlineCaptureScreen(
             } catch (_: Exception) { false }
             if (!ready) PageState.Failed("글자 인식을 준비하지 못했어요.\n인터넷 연결을 확인하고 다시 시도해 주세요.", canRetry = true)
             else {
-                page = PageState.Reading("글자를 읽고 있어요", bitmap)
                 val text = PageReader.read(bitmap)
                 if (text.isEmpty) PageState.Failed("글자를 찾지 못했어요.\n밝은 곳에서 책을 펴고 다시 찍어 주세요.")
-                else PageState.Ready(bitmap, text)
+                else PageState.Open(bitmap, text)
             }
         } catch (e: CancellationException) {
             throw e
@@ -174,10 +197,11 @@ fun UnderlineCaptureScreen(
 
     val stage = if (photoUri == null) Stage.CAMERA else when (page) {
         is PageState.Failed -> Stage.FAILED
-        is PageState.Ready -> if (reviewing && collected.isNotEmpty()) Stage.REVIEW else Stage.MARK
-        is PageState.Reading -> Stage.READING
+        is PageState.Open -> if (reviewing && collected.isNotEmpty()) Stage.REVIEW else Stage.MARK
+        // 사진이 열릴 때까지 촬영 화면에 그대로 머문다
+        is PageState.Opening -> Stage.CAMERA
     }
-    val dark = stage == Stage.CAMERA || stage == Stage.READING
+    val dark = stage == Stage.CAMERA
     DarkSystemBars(dark)
     val barInk by animateColorAsState(if (dark) Color.White else MaterialTheme.colorScheme.primary, label = "ink")
     val ground by animateColorAsState(
@@ -208,7 +232,7 @@ fun UnderlineCaptureScreen(
                         }
                     } else Text(
                         when (stage) {
-                            Stage.CAMERA, Stage.READING, Stage.FAILED -> "책 찍기"
+                            Stage.CAMERA, Stage.FAILED -> "책 찍기"
                             Stage.MARK -> "밑줄 긋기"
                             Stage.REVIEW -> "문장 다듬기"
                         },
@@ -247,7 +271,7 @@ fun UnderlineCaptureScreen(
                         (slideInHorizontally { it / 4 * side } + fadeIn()) togetherWith
                             (slideOutHorizontally { -it / 4 * side } + fadeOut())
                     }
-                    else -> fadeIn(tween(260)) togetherWith fadeOut(tween(200))
+                    else -> fadeIn(tween(140)) togetherWith fadeOut(tween(140))
                 }
             },
             label = "stage",
@@ -262,9 +286,9 @@ fun UnderlineCaptureScreen(
                     onPhoto = { open(it) },
                     onGallery = { openGallery() },
                     galleryMissing = galleryMissing,
+                    opening = photoUri != null,
                     modifier = body
                 )
-                Stage.READING -> (state.value as? PageState.Reading)?.let { ReadingPage(it.bitmap, it.message, body) }
                 Stage.FAILED -> (state.value as? PageState.Failed)?.let { failed ->
                     Prompt(
                         message = failed.message,
@@ -272,31 +296,43 @@ fun UnderlineCaptureScreen(
                         onRetry = if (failed.canRetry) ({ attempt++ }) else null
                     )
                 }
-                Stage.MARK -> (state.value as? PageState.Ready)?.let { ready ->
+                Stage.MARK -> (state.value as? PageState.Open)?.let { open ->
                     UnderlinePage(
-                        bitmap = ready.bitmap,
-                        text = ready.text,
+                        bitmap = open.bitmap,
+                        text = open.text,
                         collected = collected,
                         onCollectedChange = { collected = it },
                         onNext = { reviewing = true },
-                        modifier = body,
-                        introduce = !introduced,
-                        onIntroduced = { introduced = true }
+                        modifier = body
                     )
                 }
-                Stage.REVIEW -> (state.value as? PageState.Ready)?.let { ready ->
+                Stage.REVIEW -> (state.value as? PageState.Open)?.text?.let { text ->
+                    val found = collected.mapNotNull { text.pageNumber(it.range.first) }.distinct()
                     ReviewPage(
-                        text = ready.text,
+                        text = text,
                         collected = collected,
                         onCollectedChange = { collected = it; if (it.isEmpty()) reviewing = false },
-                        onDone = { if (justSaved == null) justSaved = collect(ready.text) },
-                        onNextPage = { if (justSaved == null) { collect(ready.text); reviewing = false; openCamera() } },
+                        book = book,
+                        onPickBook = { pickingBook = true },
+                        // 펼친 두 쪽에 나눠 그었으면 문장마다 제 쪽수를 쓰고, 칸에는 함께 보여 준다
+                        page = typedPage ?: found.singleOrNull()?.toString().orEmpty(),
+                        pageHint = if (typedPage == null && found.size > 1) found.joinToString("·") + "쪽" else "쪽수",
+                        onPageChange = { typedPage = it },
+                        onDone = { if (justSaved == null && collect(text)) justSaved = "『${book?.title}』에 담았어요" },
+                        onNextPage = { if (justSaved == null && collect(text)) { reviewing = false; openCamera() } },
                         modifier = body
                     )
                 }
             }
         }
     }
+    if (pickingBook) BookPickerSheet(
+        books = books,
+        chosen = book?.id,
+        onPick = { chosenBook = it; pickingBook = false },
+        onDismiss = { pickingBook = false },
+        onAddBook = onAddBook?.let { add -> { title -> chosenBook = add(title); pickingBook = false } }
+    )
     justSaved?.let { SavedCheck(it) { close() } }
 }
 
@@ -328,18 +364,18 @@ private fun Prompt(
 @Composable
 internal fun UnderlinePage(
     bitmap: Bitmap,
-    text: PageText,
+    /** 아직 읽는 중이면 null. 그동안 그은 선은 기억해 두었다가 글이 읽히면 문장으로 바꾼다. */
+    text: PageText?,
     collected: List<Collected>,
     onCollectedChange: (List<Collected>) -> Unit,
     onNext: () -> Unit,
-    modifier: Modifier = Modifier,
-    introduce: Boolean = false,
-    onIntroduced: () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
-    var active by remember(text) { mutableStateOf<IntRange?>(null) }
-    var drawing by remember(text) { mutableStateOf<IntRange?>(null) }
-    var missed by remember(text) { mutableStateOf(false) }
-    val history = remember(text) { mutableStateListOf<List<Collected>>() }
+    var active by remember(bitmap) { mutableStateOf<IntRange?>(null) }
+    var drawing by remember(bitmap) { mutableStateOf<IntRange?>(null) }
+    var missed by remember(bitmap) { mutableStateOf(false) }
+    val waiting = remember(bitmap) { mutableStateListOf<List<Pt>>() }
+    val history = remember(bitmap) { mutableStateListOf<List<Collected>>() }
     val activeItem = collected.firstOrNull { it.range == active }
 
     fun change(new: List<Collected>) {
@@ -348,9 +384,26 @@ internal fun UnderlinePage(
         onCollectedChange(new)
     }
     fun add(range: IntRange, joinAdjacent: Boolean) {
-        val new = collected.plusRange(text, range, joinAdjacent)
+        val new = collected.plusRange(text ?: return, range, joinAdjacent)
         change(new)
         active = new.firstOrNull { range.first in it.range && range.last in it.range }?.range
+    }
+
+    LaunchedEffect(text) {
+        if (text == null || waiting.isEmpty()) return@LaunchedEffect
+        val picked = waiting.mapNotNull(text::wordsUnder)
+        waiting.clear()
+        missed = picked.isEmpty()
+        if (picked.isEmpty()) return@LaunchedEffect
+        val new = picked.fold(collected) { all, range -> all.plusRange(text, range, joinAdjacent = true) }
+        change(new)
+        active = new.firstOrNull { picked.last().first in it.range }?.range
+    }
+    // 보통은 금방 끝난다. 모델을 처음 내려받는 때처럼 오래 걸릴 때만 까닭을 알린다
+    var slow by remember(bitmap) { mutableStateOf(false) }
+    LaunchedEffect(text == null) {
+        slow = false
+        if (text == null) { delay(3000); slow = true }
     }
 
     Column(modifier) {
@@ -359,17 +412,17 @@ internal fun UnderlinePage(
             text = text,
             collected = collected,
             active = activeItem,
+            waiting = waiting,
             onDrawing = { drawing = it },
             onUnderline = { range -> missed = range == null; if (range != null) add(range, joinAdjacent = true) },
             onTap = { word -> active = collected.firstOrNull { word != null && word in it.range }?.range },
-            onResize = { item, range ->
+            onResize = resize@{ item, range ->
+                if (text == null) return@resize
                 val glued = item.glued.filter { it in text.lineEnds(range) }.toSet() +
                     text.lineEnds(range).filter { it !in text.lineEnds(item.range) && text.guessGlued(it) }
                 change(collected.map { if (it == item) Collected(range, glued) else it })
                 active = range
             },
-            introduce = introduce,
-            onIntroduced = onIntroduced,
             modifier = Modifier.weight(1f).fillMaxWidth()
         )
 
@@ -380,9 +433,14 @@ internal fun UnderlinePage(
                 .padding(horizontal = 20.dp)
         ) {
             val preview = drawing
-            val quoting = preview != null || activeItem != null
+            val quoting = text != null && (preview != null || activeItem != null)
             Text(
                 text = when {
+                    text == null -> when {
+                        slow -> "글자를 읽고 있어요. 처음 한 번은 인터넷으로 준비하느라 조금 걸려요."
+                        waiting.isEmpty() -> "글자 아래에 밑줄을 그어 보세요.\n두 손가락으로 확대하고 옮길 수 있어요."
+                        else -> "그은 자리의 글을 곧 보여 드릴게요. 이어서 그어도 돼요."
+                    }
                     preview != null -> text.textOf(preview, text.lineEnds(preview).filter(text::guessGlued).toSet())
                     activeItem != null -> activeItem.text(text)
                     missed -> "그 자리에서 글을 찾지 못했어요. 글자 바로 아래에 그어 주세요."
@@ -398,7 +456,7 @@ internal fun UnderlinePage(
                 modifier = Modifier.fillMaxWidth().height(66.dp).padding(top = 14.dp)
             )
             Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (activeItem != null && preview == null) {
+                if (text != null && activeItem != null && preview == null) {
                     val sentence = text.expandToSentence(activeItem.range)
                     if (activeItem.edited == null && sentence != activeItem.range) {
                         TextButton(onClick = { add(sentence, joinAdjacent = false) }) { Text("문장 전체로") }
@@ -435,11 +493,40 @@ internal fun ReviewPage(
     text: PageText,
     collected: List<Collected>,
     onCollectedChange: (List<Collected>) -> Unit,
+    book: ShelfBook?,
+    onPickBook: () -> Unit,
+    page: String,
+    pageHint: String,
+    onPageChange: (String) -> Unit,
     onDone: () -> Unit,
     onNextPage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier.imePadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+                .clickable(onClickLabel = "책 고르기", onClick = onPickBook)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (book != null) ShelfCover(book, Modifier.size(32.dp, 46.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    book?.title ?: "책 고르기",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (book == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    if (book == null) "어느 책의 문장인지 골라 주세요" else "눌러서 책 바꾸기",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                )
+            }
+            PageField(page, onPageChange, MaterialTheme.typography.bodyMedium, placeholder = pageHint)
+        }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(16.dp),
@@ -482,19 +569,19 @@ private enum class Grip { START, END }
 @Composable
 private fun PhotoCanvas(
     bitmap: Bitmap,
-    text: PageText,
+    text: PageText?,
     collected: List<Collected>,
     active: Collected?,
+    waiting: MutableList<List<Pt>>,
     onDrawing: (IntRange?) -> Unit,
     onUnderline: (IntRange?) -> Unit,
     onTap: (Int?) -> Unit,
     onResize: (Collected, IntRange) -> Unit,
-    introduce: Boolean,
-    onIntroduced: () -> Unit,
     modifier: Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     val image = remember(bitmap) { bitmap.asImageBitmap() }
+    val latestText by rememberUpdatedState(text)
     val latestCollected by rememberUpdatedState(collected)
     val latestActive by rememberUpdatedState(active)
     val latestDrawing by rememberUpdatedState(onDrawing)
@@ -507,34 +594,34 @@ private fun PhotoCanvas(
     BoxWithConstraints(modifier.clipToBounds().background(MaterialTheme.colorScheme.surfaceVariant)) {
         val view = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val fit = minOf(view.width / bitmap.width, view.height / bitmap.height)
-        // 여백을 빼고 글이 화면에 꽉 차게 시작한다
-        val area = remember(text) { text.bounds() }
-        val startZoom = remember(text, view) {
+        // 여백을 빼고 글이 화면에 꽉 차는 배율
+        fun zoomTo(area: Rect) =
             (minOf(view.width / area.width, view.height / area.height) * 0.94f / fit).coerceIn(1f, 6f)
-        }
-        val startPan = Offset(bitmap.width / 2f - area.center.x, bitmap.height / 2f - area.center.y) * (fit * startZoom)
-        var zoom by remember(text, view) { mutableFloatStateOf(if (introduce) 1f else startZoom) }
+        fun panTo(area: Rect, z: Float) =
+            Offset(bitmap.width / 2f - area.center.x, bitmap.height / 2f - area.center.y) * (fit * z)
+        val start = remember(bitmap, view) { text?.bounds() }
+        var zoom by remember(bitmap, view) { mutableFloatStateOf(start?.let(::zoomTo) ?: 1f) }
         // 화면 가운데를 기준으로 한 사진 중심의 이동량
-        var pan by remember(text, view) {
-            mutableStateOf(if (introduce) Offset.Zero else startPan)
+        var pan by remember(bitmap, view) {
+            mutableStateOf(start?.let { panTo(it, zoomTo(it)) } ?: Offset.Zero)
         }
-        var touched by remember(text) { mutableStateOf(false) }
-        // 찾은 글줄이 위에서부터 한 번 빛나 어디를 읽었는지 알려 준다
-        val reveal = remember(text) { Animatable(if (introduce) 0f else 1f) }
+        var touched by remember(bitmap) { mutableStateOf(false) }
+        // 글을 찾으면 글에 맞춰 다가간다. 이미 긋고 있으면 사진을 움직이지 않는다
         LaunchedEffect(text, view) {
-            if (!introduce) return@LaunchedEffect
-            launch { reveal.animateTo(1f, tween(1100, easing = LinearEasing)); onIntroduced() }
-            animate(0f, 1f, animationSpec = tween(620, easing = FastOutSlowInEasing)) { t, _ ->
+            if (text == null || start != null || touched) return@LaunchedEffect
+            val z = zoomTo(text.bounds())
+            val p = panTo(text.bounds(), z)
+            animate(0f, 1f, animationSpec = tween(220, easing = FastOutSlowInEasing)) { t, _ ->
                 if (!touched) {
-                    zoom = 1f + (startZoom - 1f) * t
-                    pan = startPan * t
+                    zoom = 1f + (z - 1f) * t
+                    pan = p * t
                 }
             }
         }
         // 방금 고른 글에 형광펜이 왼쪽에서 오른쪽으로 칠해진다
         val inkOf = active?.range
-        val ink = remember(text) { Animatable(1f) }
-        var inked by remember(text) { mutableStateOf(collected.map { it.range }) }
+        val ink = remember(bitmap) { Animatable(1f) }
+        var inked by remember(bitmap) { mutableStateOf(collected.map { it.range }) }
         LaunchedEffect(inkOf) {
             if (inkOf != null && inkOf !in inked) {
                 ink.snapTo(0f)
@@ -542,17 +629,17 @@ private fun PhotoCanvas(
                 ink.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
             } else inked = collected.map { it.range }
         }
-        val gripPop = remember(text) { Animatable(1f) }
+        val gripPop = remember(bitmap) { Animatable(1f) }
         LaunchedEffect(inkOf) {
             if (inkOf != null) {
                 gripPop.snapTo(0f)
                 gripPop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
             }
         }
-        val stroke = remember(text) { mutableStateListOf<Offset>() }
-        var picked by remember(text) { mutableStateOf<IntRange?>(null) }
-        var finger by remember(text) { mutableStateOf<Offset?>(null) }
-        var resizing by remember(text) { mutableStateOf(false) }
+        val stroke = remember(bitmap) { mutableStateListOf<Offset>() }
+        var picked by remember(bitmap) { mutableStateOf<IntRange?>(null) }
+        var finger by remember(bitmap) { mutableStateOf<Offset?>(null) }
+        var resizing by remember(bitmap) { mutableStateOf(false) }
 
         /** 사진이 화면 밖으로 달아나지 않게 */
         fun clamp(z: Float, p: Offset): Offset {
@@ -570,23 +657,24 @@ private fun PhotoCanvas(
         fun toPage(o: Offset) = origin().let { Pt((o.x - it.x) / (fit * zoom), (o.y - it.y) / (fit * zoom)) }
         fun toView(p: Pt) = origin().let { Offset(p.x * fit * zoom + it.x, p.y * fit * zoom + it.y) }
         // 시작 손잡이는 위, 끝 손잡이는 아래에 두어 다음 줄에 긋는 밑줄과 겹치지 않게 한다
-        fun gripAt(range: IntRange, grip: Grip) = when (grip) {
-            Grip.START -> toView(text.words[range.first].topLeft)
-            Grip.END -> toView(text.words[range.last].bottomRight)
+        fun gripAt(words: PageText, range: IntRange, grip: Grip) = when (grip) {
+            Grip.START -> toView(words.words[range.first].topLeft)
+            Grip.END -> toView(words.words[range.last].bottomRight)
         }
 
         Canvas(
-            Modifier.fillMaxSize().pointerInput(text, view) {
+            Modifier.fillMaxSize().pointerInput(bitmap, view) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     touched = true
-                    val item = latestActive?.takeIf { it.edited == null }
-                    val grip = item?.let {
-                        Grip.entries.map { g -> g to (gripAt(item.range, g) - down.position).getDistance() }
+                    val known = latestText
+                    val item = latestActive?.takeIf { it.edited == null && known != null }
+                    val grip = if (known == null) null else item?.let {
+                        Grip.entries.map { g -> g to (gripAt(known, item.range, g) - down.position).getDistance() }
                             .minByOrNull { it.second }!!
                             .takeIf { it.second < 24.dp.toPx() }?.first
                     }
-                    val grabbedAt = if (item != null && grip != null) gripAt(item.range, grip) - down.position else Offset.Zero
+                    val grabbedAt = if (known != null && item != null && grip != null) gripAt(known, item.range, grip) - down.position else Offset.Zero
                     var transforming = false
                     var moved = false
                     stroke.clear()
@@ -622,11 +710,11 @@ private fun PhotoCanvas(
                                         val before = picked
                                         finger = change.position
                                         if (item != null && grip != null) {
-                                            picked = text.wordNear(toPage(change.position + grabbedAt))
+                                            picked = latestText?.wordNear(toPage(change.position + grabbedAt))
                                                 ?.let { resized(item, grip, it, latestCollected) } ?: picked
                                         } else {
                                             stroke += change.position
-                                            picked = text.wordsUnder(stroke.map(::toPage))
+                                            picked = latestText?.wordsUnder(stroke.map(::toPage))
                                         }
                                         // 단어가 하나 더 잡힐 때마다 손끝에 알린다
                                         if (picked != before && picked != null) {
@@ -640,10 +728,12 @@ private fun PhotoCanvas(
                             if (event.changes.none { it.pressed }) break
                         }
                         val result = picked
+                        val words = latestText
                         if (!transforming) when {
-                            !moved -> latestTap(text.wordAt(toPage(down.position)))
+                            words == null -> if (moved) waiting += stroke.map(::toPage)
+                            !moved -> latestTap(words.wordAt(toPage(down.position)))
                             item != null && grip != null -> if (result != null && result != item.range) latestResize(item, result)
-                            else -> latestUnderline(result)
+                            else -> latestUnderline(words.wordsUnder(stroke.map(::toPage)))
                         }
                     } finally {
                         reset()
@@ -655,22 +745,22 @@ private fun PhotoCanvas(
             val scale = fit * zoom
             fun DrawScope.drawPage() = withTransform({ translate(o.x, o.y); scale(scale, scale, Offset.Zero) }) {
                 drawImage(image)
-                if (reveal.value < 1f) drawReveal(text, reveal.value, pickColor)
-                collected.forEach { item ->
+                waiting.forEach { drawPath(pathOf(it), pickColor.copy(alpha = 0.7f), style = Stroke(3.dp.toPx() / scale, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+                if (text != null) collected.forEach { item ->
                     if (!(resizing && item == active)) drawMarks(
                         text, item.range, AccentPeach,
                         alpha = if (item == active) 0.42f else 0.26f,
                         progress = if (item == active) ink.value else 1f
                     )
                 }
-                picked?.let { drawMarks(text, it, pickColor, 0.32f) }
+                if (text != null) picked?.let { drawMarks(text, it, pickColor, 0.32f) }
             }
             drawPage()
 
-            if (active != null && active.edited == null && stroke.size < 2) {
+            if (text != null && active != null && active.edited == null && stroke.size < 2) {
                 val range = if (resizing) picked ?: active.range else active.range
                 Grip.entries.forEach { grip ->
-                    val c = gripAt(range, grip)
+                    val c = gripAt(text, range, grip)
                     drawCircle(rimColor, 9.dp.toPx() * gripPop.value, c)
                     drawCircle(pickColor, 7.dp.toPx() * gripPop.value, c)
                 }
@@ -731,15 +821,9 @@ private fun rowArea(text: PageText, row: IntRange) = Path().apply {
     close()
 }
 
-/** 찾은 줄이 위에서 아래로 차례로 켜졌다 꺼진다. */
-private fun DrawScope.drawReveal(text: PageText, progress: Float, color: Color) {
-    val rows = text.perRow(text.words.indices)
-    rows.forEachIndexed { i, row ->
-        val start = 0.6f * i / rows.size
-        val t = ((progress - start) / 0.4f).coerceIn(0f, 1f)
-        val glow = sin(t * PI.toFloat())
-        if (glow > 0.01f) drawPath(rowArea(text, row), color.copy(alpha = 0.3f * glow))
-    }
+private fun pathOf(points: List<Pt>) = Path().apply {
+    moveTo(points[0].x, points[0].y)
+    for (i in 1 until points.size) lineTo(points[i].x, points[i].y)
 }
 
 /** 고른 단어들을 줄마다 칠하고 밑줄을 긋는다. [progress]만큼만 왼쪽부터, 윗줄부터 칠한다. */

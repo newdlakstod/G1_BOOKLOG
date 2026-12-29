@@ -32,7 +32,7 @@ class PageText(lines: List<List<OcrWord>>) {
         val h get() = b - t
     }
 
-    private class Row(val boxes: List<Box>, val first: Int) {
+    private class Row(val boxes: List<Box>, val first: Int, val column: Int) {
         val l = boxes.first().l
         val r = boxes.last().r
         val h = median(boxes.map { it.h })
@@ -63,8 +63,8 @@ class PageText(lines: List<List<OcrWord>>) {
 
         val fragments = source.map { line -> line.map(::toBox).sortedBy { it.l } }
         var next = 0
-        rows = splitColumns(fragments).flatMap(::mergeFragments).map { boxes ->
-            Row(boxes, next).also { next += boxes.size }
+        rows = splitColumns(fragments).flatMapIndexed { column, part ->
+            mergeFragments(part).map { boxes -> Row(boxes, next, column).also { next += boxes.size } }
         }
         words = rows.flatMap { row -> row.boxes.map { it.word } }
         rowOf = IntArray(words.size).also { arr ->
@@ -206,6 +206,31 @@ class PageText(lines: List<List<OcrWord>>) {
         if (from <= to) from..to else null
     }
 
+    /**
+     * [word]가 놓인 쪽의 쪽 번호. 맨 아랫줄이나 맨 윗줄에 본문과 떨어져 있는 숫자를 찾는다.
+     * 펼친 두 쪽에서 한쪽 번호만 읽혔으면 나머지는 그 옆 번호로 본다.
+     */
+    fun pageNumber(word: Int): Int? {
+        if (word !in words.indices) return null
+        val column = rows[rowOf[word]].column
+        numberOf(column)?.let { return it }
+        return if (column == 0) numberOf(1)?.minus(1)?.takeIf { it > 0 } else numberOf(0)?.plus(1)
+    }
+
+    private fun numberOf(column: Int): Int? {
+        val part = rows.filter { it.column == column }
+        if (part.size < 2) return null
+        fun gap(a: Row, b: Row) = b.bottomAt(b.l) - a.bottomAt(a.l)
+        fun read(row: Row, gap: Float): Int? {
+            // 본문 속 숫자와 헷갈리지 않게, 숫자만 있는 줄이거나 본문과 벌어진 짧은 줄만 본다
+            if (row.boxes.size > 1 && (row.boxes.size > 8 || gap < rowPitch * 1.3f)) return null
+            return listOf(row.boxes.last(), row.boxes.first())
+                .firstNotNullOfOrNull { PAGE_NUMBER.matchEntire(it.word.text)?.groupValues?.get(1)?.toInt() }
+                ?.takeIf { it > 0 }
+        }
+        return read(part.last(), gap(part[part.size - 2], part.last())) ?: read(part[0], gap(part[0], part[1]))
+    }
+
     private fun deskew(p: Pt) = Pt(p.x * cosA + p.y * sinA, -p.x * sinA + p.y * cosA)
 
     private fun toBox(word: OcrWord): Box {
@@ -220,6 +245,9 @@ class PageText(lines: List<List<OcrWord>>) {
         val SENTENCE_END = Regex("""[.?!…。？！]["'”’)\]」』》〉]*$""")
         /** "1." "3.14" "A." 같은 번호와 머리글자는 문장 끝이 아니다. */
         val NUMBERING = Regex("""^[("'“‘]*(\d+|[A-Za-z])\.$""")
+
+        /** "123" "- 123 -" "123쪽" "p.123" */
+        val PAGE_NUMBER = Regex("""^(?:[pP]\.?)?[-–—|·•<\[(]*(\d{1,4})[-–—|·•>\])]*(?:쪽)?$""")
 
         val DEPENDENT = setOf(
             "은", "는", "을", "를", "의", "에", "가", "로", "와", "과", "도", "고", "며", "면", "서",

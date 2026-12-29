@@ -12,6 +12,7 @@ import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -71,52 +72,58 @@ object PageReader {
         )
     }
 
-    private fun newRecognizer() = TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+    // 모델을 여는 데 시간이 걸려, 화면이 떠 있는 동안 하나를 계속 쓴다
+    private var opened: TextRecognizer? = null
+
+    private fun recognizer() = opened
+        ?: TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build()).also { opened = it }
+
+    /** 다 쓴 인식기를 닫는다. */
+    fun release() {
+        opened?.close()
+        opened = null
+    }
+
+    /** 빈 그림을 한 번 읽혀 모델을 미리 열어 둔다. 첫 사진이 빨리 읽힌다. */
+    suspend fun warmUp() {
+        read(Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888))
+    }
 
     /**
      * 한글 인식 모델을 준비한다. 앱 용량을 줄이려고 모델을 앱에 넣지 않고
      * Google Play 서비스가 처음 한 번 내려받게 한다. 그 뒤로는 인터넷이 없어도 된다.
      */
     suspend fun prepare(context: Context) {
-        val recognizer = newRecognizer()
+        val recognizer = recognizer()
+        val client = ModuleInstall.getClient(context)
+        if (client.areModulesAvailable(recognizer).await().areModulesAvailable()) return
+        val done = CompletableDeferred<Unit>()
+        val listener = InstallStatusListener { update ->
+            when (update.installState) {
+                InstallState.STATE_COMPLETED -> done.complete(Unit)
+                InstallState.STATE_FAILED, InstallState.STATE_CANCELED ->
+                    done.completeExceptionally(IOException("인식 모델 설치 실패 ${update.errorCode}"))
+            }
+        }
         try {
-            val client = ModuleInstall.getClient(context)
-            if (client.areModulesAvailable(recognizer).await().areModulesAvailable()) return
-            val done = CompletableDeferred<Unit>()
-            val listener = InstallStatusListener { update ->
-                when (update.installState) {
-                    InstallState.STATE_COMPLETED -> done.complete(Unit)
-                    InstallState.STATE_FAILED, InstallState.STATE_CANCELED ->
-                        done.completeExceptionally(IOException("인식 모델 설치 실패 ${update.errorCode}"))
-                }
-            }
-            try {
-                val request = ModuleInstallRequest.newBuilder().addApi(recognizer).setListener(listener).build()
-                val response = client.installModules(request).await()
-                if (!response.areModulesAlreadyInstalled()) withTimeout(120_000) { done.await() }
-            } finally {
-                client.unregisterListener(listener)
-            }
+            val request = ModuleInstallRequest.newBuilder().addApi(recognizer).setListener(listener).build()
+            val response = client.installModules(request).await()
+            if (!response.areModulesAlreadyInstalled()) withTimeout(120_000) { done.await() }
         } finally {
-            recognizer.close()
+            client.unregisterListener(listener)
         }
     }
 
     suspend fun read(bitmap: Bitmap): PageText {
-        val recognizer = newRecognizer()
-        return try {
-            val result = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
-            withContext(Dispatchers.Default) {
-                PageText(result.textBlocks.flatMap { it.lines }.map { line ->
-                    line.elements.mapNotNull { element ->
-                        val c = element.cornerPoints?.takeIf { it.size == 4 } ?: return@mapNotNull null
-                        fun pt(i: Int) = Pt(c[i].x.toFloat(), c[i].y.toFloat())
-                        OcrWord(element.text, pt(0), pt(1), pt(2), pt(3))
-                    }
-                })
-            }
-        } finally {
-            recognizer.close()
+        val result = recognizer().process(InputImage.fromBitmap(bitmap, 0)).await()
+        return withContext(Dispatchers.Default) {
+            PageText(result.textBlocks.flatMap { it.lines }.map { line ->
+                line.elements.mapNotNull { element ->
+                    val c = element.cornerPoints?.takeIf { it.size == 4 } ?: return@mapNotNull null
+                    fun pt(i: Int) = Pt(c[i].x.toFloat(), c[i].y.toFloat())
+                    OcrWord(element.text, pt(0), pt(1), pt(2), pt(3))
+                }
+            })
         }
     }
 }
