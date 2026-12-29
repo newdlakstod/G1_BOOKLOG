@@ -87,14 +87,17 @@ class PageText(lines: List<List<OcrWord>>) {
         val left = pts.minOf { it.x }
         val right = pts.maxOf { it.x }
         val height = pts.maxOf { it.y } - pts.minOf { it.y }
+        val drop = abs(pts.last().y - pts.first().y)
         // 톡 건드린 것은 밑줄이 아니다
         if (max(right - left, height) < median(rows.map { it.h }) * 0.6f) return null
 
-        if (height > rowPitch * 1.5f) return wordsBetween(pts.first(), pts.last())
+        // 손이 흔들려 위아래로 넓어진 선은 한 줄로 보고, 다른 줄에서 끝난 선만 여러 줄로 본다
+        if (drop > rowPitch * 1.3f) return wordsBetween(pts.first(), pts.last())
 
         val row = rows
             .filter { min(right, it.r) - max(left, it.l) > 0f }
-            .map { row -> row to pts.map { abs(it.y - row.bottomAt(it.x)) }.average().toFloat() }
+            // 밑줄은 글자보다 조금 처지게 긋기 마련이라, 줄 사이에 그은 선은 윗줄 것으로 본다
+            .map { row -> row to pts.map { abs(it.y - row.bottomAt(it.x) - rowPitch * 0.15f) }.average().toFloat() }
             .minByOrNull { it.second }
             ?.takeIf { (row, distance) -> distance <= max(row.h, rowPitch * 0.6f) }
             ?.first ?: return null
@@ -117,6 +120,19 @@ class PageText(lines: List<List<OcrWord>>) {
         val from = nearestWord(a) ?: return null
         val to = nearestWord(b) ?: return null
         return min(from, to)..max(from, to)
+    }
+
+    /** 사진 위의 점에서 가장 가까운 단어. 선택의 양 끝을 끌어 옮길 때 쓴다. */
+    fun wordNear(point: Pt): Int? = if (rows.isEmpty()) null else nearestWord(deskew(point))
+
+    /** 점이 놓인 단어. 줄 사이의 빈 곳이면 null */
+    fun wordAt(point: Pt): Int? {
+        val p = deskew(point)
+        for (row in rows) row.boxes.forEachIndexed { i, box ->
+            val m = box.h * 0.3f
+            if (p.x in box.l - m..box.r + m && p.y in box.t - m..box.b + m) return row.first + i
+        }
+        return null
     }
 
     private fun nearestWord(p: Pt): Int? {

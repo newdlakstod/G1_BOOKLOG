@@ -134,4 +134,20 @@ class PageTextTest {
         assertFalse(p.guessGlued(3))
         assertTrue(p.guessGlued(5))
     }
+
+    @Test fun `크게 흔들려도 같은 줄에서 끝나면 한 줄이다`() {
+        val s = stroke(100f, 260f, 1f).mapIndexed { i, p -> if (i == 10) Pt(p.x, p.y + pitch * 1.6f) else p }
+        assertEquals("좋은 문장에", page().pick(s))
+    }
+
+    @Test fun `점이 놓인 단어를 찾는다`() {
+        val p = page(5.0)
+        assertEquals("문장에", p.words[p.wordAt(rot(200f, 190f, 5.0))!!].text)
+        assertNull(p.wordAt(rot(900f, 900f, 5.0)))
+        assertEquals("문장에", p.words[p.wordNear(rot(200f, 215f, 5.0))!!].text)
+    }
+
+    @Test fun `줄 사이로 처지게 그어도 윗줄을 고른다`() {
+        assertEquals("좋은 문장에", page().pick(stroke(100f, 260f, 1f, below = 40f)))
+    }
 }
