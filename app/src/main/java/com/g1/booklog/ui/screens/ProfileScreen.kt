@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
@@ -28,10 +27,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.g1.booklog.data.repository.FriendInfo
 import com.g1.booklog.data.repository.FriendRequest
+import com.g1.booklog.ui.components.PaperCard
+import com.g1.booklog.ui.components.PaperTopBar
+import com.g1.booklog.ui.components.SlidingTabs
+import com.g1.booklog.ui.theme.ThemeMode
 import com.g1.booklog.ui.theme.ThinFriendsIcon
 import com.g1.booklog.ui.viewmodel.AuthViewModel
 import com.g1.booklog.ui.viewmodel.BookViewModel
@@ -45,6 +47,8 @@ fun ProfileScreen(
     bookViewModel: BookViewModel,
     friendViewModel: FriendViewModel,
     onNavigateBack: () -> Unit,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeMode: (ThemeMode) -> Unit = {},
     onFriendClick: (FriendInfo) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -96,10 +100,10 @@ fun ProfileScreen(
     if (showUploadDialog) {
         AlertDialog(
             onDismissRequest = { showUploadDialog = false },
-            title = { Text("클라우드 업로드") },
-            text = { Text("현재 기기의 책 데이터를 클라우드에 저장합니다.\n기존 클라우드 데이터는 덮어씌워집니다.") },
+            title = { Text("지금 백업할까요?") },
+            text = { Text("이 휴대폰의 책으로 전에 백업한 내용을 바꿔요.") },
             confirmButton = {
-                Button(onClick = { bookViewModel.uploadToCloud(); showUploadDialog = false }) { Text("업로드") }
+                Button(onClick = { bookViewModel.uploadToCloud(); showUploadDialog = false }) { Text("백업") }
             },
             dismissButton = { TextButton(onClick = { showUploadDialog = false }) { Text("취소") } }
         )
@@ -108,10 +112,10 @@ fun ProfileScreen(
     if (showDownloadDialog) {
         AlertDialog(
             onDismissRequest = { showDownloadDialog = false },
-            title = { Text("클라우드 다운로드") },
-            text = { Text("클라우드에 저장된 책 데이터를 불러옵니다.\n현재 기기의 데이터는 모두 교체됩니다.") },
+            title = { Text("백업한 책을 불러올까요?") },
+            text = { Text("이 휴대폰에 있는 책이 모두 백업한 내용으로 바뀌어요.") },
             confirmButton = {
-                Button(onClick = { bookViewModel.downloadFromCloud(); showDownloadDialog = false }) { Text("다운로드") }
+                Button(onClick = { bookViewModel.downloadFromCloud(); showDownloadDialog = false }) { Text("불러오기") }
             },
             dismissButton = { TextButton(onClick = { showDownloadDialog = false }) { Text("취소") } }
         )
@@ -151,20 +155,9 @@ fun ProfileScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("프로필") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, "뒤로")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            )
+            PaperTopBar("프로필", onNavigateBack)
         }
     ) { padding ->
         Box(
@@ -180,12 +173,7 @@ fun ProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // 프로필 카드
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                ) {
+                PaperCard(padding = 0.dp) {
                     Row(
                         modifier = Modifier.padding(20.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -232,7 +220,7 @@ fun ProfileScreen(
                             Text(
                                 text = user?.email ?: "",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { showNicknameDialog = true }) {
@@ -250,12 +238,20 @@ fun ProfileScreen(
                     )
                 }
 
+                PaperCard {
+                    Text("화면 밝기", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(12.dp))
+                    SlidingTabs(ThemeMode.entries.map { it.label }, themeMode.ordinal, { onThemeMode(ThemeMode.entries[it]) })
+                }
+
                 // 데이터 동기화
-                Text(
-                    "데이터 동기화",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                )
+                Column {
+                    Text("책 백업", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "앱을 닫을 때마다 자동으로 백업돼요.\n휴대폰을 바꿨을 때만 불러오세요.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 syncState?.let { msg ->
                     Text(
@@ -277,16 +273,16 @@ fun ProfileScreen(
                     ) {
                         Icon(Icons.Default.CloudUpload, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("업로드")
+                        Text("지금 백업")
                     }
-                    Button(
+                    OutlinedButton(
                         onClick = { showDownloadDialog = true },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.CloudDownload, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("다운로드")
+                        Text("불러오기")
                     }
                 }
 
@@ -332,12 +328,7 @@ private fun FriendSectionCard(
     onAcceptRequest: (FriendRequest) -> Unit,
     onDeclineRequest: (FriendRequest) -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
+    PaperCard(padding = 0.dp) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -351,7 +342,7 @@ private fun FriendSectionCard(
                         ThinFriendsIcon, null,
                         modifier = Modifier.size(18.dp),
                         tint = if (selectedTab == 0) MaterialTheme.colorScheme.primary
-                               else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                               else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -359,7 +350,7 @@ private fun FriendSectionCard(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
                         color = if (selectedTab == 0) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 TextButton(
@@ -372,7 +363,7 @@ private fun FriendSectionCard(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
                         color = if (selectedTab == 1) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -438,7 +429,7 @@ private fun FriendInlineGrid(
             Text(
                 text = "아직 친구가 없어요\n+ 버튼으로 친구를 추가해보세요",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -467,7 +458,6 @@ private fun FriendInlineGrid(
                             Text(
                                 text = friend.visibleName(),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center
@@ -497,7 +487,7 @@ private fun RequestsInlineList(
             Text(
                 text = "받은 친구 요청이 없습니다",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     } else {
@@ -520,7 +510,7 @@ private fun RequestsInlineList(
                         Text(
                             text = req.fromEmail,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

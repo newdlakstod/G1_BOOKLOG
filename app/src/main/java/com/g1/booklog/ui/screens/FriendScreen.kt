@@ -164,7 +164,7 @@ private fun FriendGridTab(
             Text(
                 text = "아직 친구가 없어요\n상단 + 버튼으로 친구를 추가해보세요",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -262,7 +262,7 @@ private fun RequestsTab(
             Text(
                 text = "받은 친구 요청이 없습니다",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     } else {
@@ -304,7 +304,7 @@ private fun RequestItem(request: FriendRequest, onAccept: () -> Unit, onDecline:
                 Text(
                     text = request.fromEmail,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             IconButton(onClick = onAccept) {

@@ -47,3 +47,10 @@ data class Book(
     val orderIndex: Int = 0,
     val archivedYear: Int? = null
 )
+
+/** 상태를 바꾸면서 시작일과 완료일을 함께 맞춘다. 완료일이 비면 달력과 통계에서 빠지기 때문이다. */
+fun Book.withStatus(next: ReadingStatus, now: Long = System.currentTimeMillis()): Book = copy(
+    status = next,
+    startDate = if (next == ReadingStatus.WANT_TO_READ) startDate else startDate ?: now,
+    endDate = if (next == ReadingStatus.COMPLETED) endDate ?: now else null
+)

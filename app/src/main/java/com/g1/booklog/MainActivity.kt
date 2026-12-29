@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
@@ -15,6 +16,7 @@ import com.g1.booklog.data.repository.BookRepository
 import com.g1.booklog.data.repository.FirebaseRepository
 import com.g1.booklog.navigation.BookLogNavGraph
 import com.g1.booklog.ui.theme.BookLogTheme
+import com.g1.booklog.ui.theme.ThemeMode
 import com.g1.booklog.ui.viewmodel.AuthViewModel
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import com.g1.booklog.ui.viewmodel.FriendViewModel
@@ -67,7 +69,18 @@ class MainActivity : ComponentActivity() {
         val webClientId = getString(R.string.default_web_client_id)
 
         setContent {
-            var darkTheme by remember { mutableStateOf(prefs.getBoolean("dark_theme", false)) }
+            // 예전 설정(dark_theme)을 고른 적이 있으면 그대로 잇고, 없으면 휴대폰 설정을 따른다
+            var themeMode by remember {
+                mutableStateOf(
+                    prefs.getString("theme_mode", null)?.let { saved -> ThemeMode.entries.find { it.name == saved } }
+                        ?: if (prefs.getBoolean("dark_theme", false)) ThemeMode.DARK else ThemeMode.SYSTEM
+                )
+            }
+            val darkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
             val navController = rememberNavController()
 
             val viewModel: BookViewModel = viewModel(
@@ -87,10 +100,10 @@ class MainActivity : ComponentActivity() {
                     viewModel       = viewModel,
                     authViewModel   = authViewModel,
                     friendViewModel = friendViewModel,
-                    darkTheme       = darkTheme,
-                    onToggleTheme   = {
-                        darkTheme = !darkTheme
-                        prefs.edit().putBoolean("dark_theme", darkTheme).apply()
+                    themeMode       = themeMode,
+                    onThemeMode     = {
+                        themeMode = it
+                        prefs.edit().putString("theme_mode", it.name).apply()
                     }
                 )
             }

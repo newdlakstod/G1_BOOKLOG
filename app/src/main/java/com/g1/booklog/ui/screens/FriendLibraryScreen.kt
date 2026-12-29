@@ -4,12 +4,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import com.g1.booklog.ui.theme.AccentPeach
-import com.g1.booklog.ui.theme.Secondary as NavyColor
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -27,6 +25,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.data.model.ReadingStatus
+import com.g1.booklog.ui.components.*
+import com.g1.booklog.ui.theme.ThinLibraryIcon
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import com.g1.booklog.ui.viewmodel.FriendViewModel
 import com.google.firebase.auth.FirebaseAuth
@@ -40,6 +40,7 @@ fun FriendLibraryScreen(
     onNavigateBack: () -> Unit
 ) {
     val friend by friendViewModel.selectedFriend.collectAsState()
+    val loading by friendViewModel.friendBooksLoading.collectAsState()
     val allFriendBooks by friendViewModel.friendBooks.collectAsState()
     val myUiState by bookViewModel.uiState.collectAsState()
     val myUser = FirebaseAuth.getInstance().currentUser
@@ -57,20 +58,9 @@ fun FriendLibraryScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("${friend?.visibleName() ?: ""}의 서재") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, "뒤로")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            )
+            PaperTopBar("${friend?.visibleName() ?: ""}의 서재", onNavigateBack)
         }
     ) { padding ->
         if (completedBooks.isEmpty() && allFriendBooks.isEmpty()) {
@@ -78,21 +68,18 @@ fun FriendLibraryScreen(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "완독한 책이 없습니다",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                )
+                if (loading) CircularProgressIndicator()
+                else EmptyState(ThinLibraryIcon, "아직 다 읽은 책이 없어요")
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(100.dp),
                 contentPadding = PaddingValues(
-                    start = 12.dp, end = 12.dp,
+                    start = 20.dp, end = 20.dp,
                     top = padding.calculateTopPadding() + 8.dp,
                     bottom = 24.dp
                 ),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // 인포그래픽
@@ -113,14 +100,14 @@ fun FriendLibraryScreen(
                         Text(
                             text = "완독한 책이 없습니다",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 24.dp).fillMaxWidth(),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
                 } else {
-                    items(completedBooks) { book ->
-                        FriendBookCard(book = book)
+                    itemsIndexed(completedBooks) { index, book ->
+                        FriendBookCard(book, Modifier.riseIn(index))
                     }
                 }
             }
@@ -142,17 +129,17 @@ private fun ReadingComparisonCard(
     val myFraction = myCount.toFloat() / total
     val friendFraction = friendCount.toFloat() / total
 
-    // 이기는 쪽 = AccentPeach(붉은 톤), 지는 쪽 = Navy, 동점 = 둘 다 Primary
+    // 더 읽은 쪽은 붉은색, 다른 쪽은 남색
     val myWinning = myCount > friendCount
     val friendWinning = friendCount > myCount
     val myMainColor = when {
-        myWinning -> AccentPeach
-        friendWinning -> NavyColor
+        myWinning -> MaterialTheme.colorScheme.tertiary
+        friendWinning -> MaterialTheme.colorScheme.secondary
         else -> MaterialTheme.colorScheme.primary
     }
     val friendMainColor = when {
-        friendWinning -> AccentPeach
-        myWinning -> NavyColor
+        friendWinning -> MaterialTheme.colorScheme.tertiary
+        myWinning -> MaterialTheme.colorScheme.secondary
         else -> MaterialTheme.colorScheme.secondary
     }
 
@@ -207,7 +194,7 @@ private fun ReadingComparisonCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = myMainColor,
-                        fontSize = 20.sp
+                        
                     )
                 }
 
@@ -216,7 +203,7 @@ private fun ReadingComparisonCard(
                     text = "VS",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 // 친구
@@ -245,7 +232,7 @@ private fun ReadingComparisonCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = friendMainColor,
-                        fontSize = 20.sp
+                        
                     )
                 }
             }
@@ -308,27 +295,9 @@ private fun ReadingComparisonCard(
 }
 
 @Composable
-private fun FriendBookCard(book: Book) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (book.coverImageUrl.isNotEmpty()) {
-            AsyncImage(
-                model = book.coverImageUrl,
-                contentDescription = book.title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.7f)
-                    .clip(RoundedCornerShape(8.dp)),
-                contentScale = ContentScale.Crop
-            )
-        } else {
-            BookCoverPlaceholder(
-                title = book.title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.7f)
-                    .clip(RoundedCornerShape(8.dp))
-            )
-        }
+private fun FriendBookCard(book: Book, modifier: Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        BookCover(book.title, book.coverImageUrl, Modifier.fillMaxWidth().aspectRatio(0.68f))
         Spacer(Modifier.height(6.dp))
         Text(
             text = book.title,
@@ -340,7 +309,7 @@ private fun FriendBookCard(book: Book) {
         Text(
             text = book.author,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

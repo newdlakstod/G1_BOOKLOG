@@ -10,6 +10,7 @@ import com.g1.booklog.data.model.ReadingRecord
 import com.g1.booklog.data.model.ReadingStatus
 import com.g1.booklog.data.model.encodeHighlights
 import com.g1.booklog.data.model.parseHighlights
+import com.g1.booklog.data.model.withStatus
 import com.g1.booklog.data.network.GoogleBookItem
 import com.g1.booklog.data.network.GoogleBooksApi
 import com.g1.booklog.data.network.GoogleImageSearch
@@ -24,7 +25,10 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 
 data class BookUiState(
+    /** 올해 책장. 지난해 완독한 책은 빠져 있다. */
     val allBooks: List<Book> = emptyList(),
+    /** 지난해 완독한 책까지 모두 */
+    val shelf: List<Book> = emptyList(),
     val filteredBooks: List<Book> = emptyList(),
     val searchQuery: String = "",
     val selectedStatus: ReadingStatus? = null,
@@ -32,7 +36,7 @@ data class BookUiState(
     val readingCount: Int = 0,
     val completedCount: Int = 0,
     val totalCount: Int = 0,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = true
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,12 +66,13 @@ class BookViewModel(
     }
 
     val uiState: StateFlow<BookUiState> = combine(
-        repository.allBooks,
+        repository.allBooksIncludingArchived,
         _searchQuery,
         _selectedStatus,
         repository.countByStatus(ReadingStatus.WANT_TO_READ),
         repository.countByStatus(ReadingStatus.READING)
-    ) { books, query, status, wantCount, readingCount ->
+    ) { shelf, query, status, wantCount, readingCount ->
+        val books = shelf.filter { it.archivedYear == null }
         val filtered = books.filter { book ->
             val matchesQuery = query.isEmpty() ||
                     book.title.contains(query, ignoreCase = true) ||
@@ -77,13 +82,15 @@ class BookViewModel(
         }
         BookUiState(
             allBooks = books,
+            shelf = shelf,
             filteredBooks = filtered,
             searchQuery = query,
             selectedStatus = status,
             wantToReadCount = wantCount,
             readingCount = readingCount,
             completedCount = books.count { it.status == ReadingStatus.COMPLETED },
-            totalCount = books.size
+            totalCount = books.size,
+            isLoading = false
         )
     }.stateIn(
         scope = viewModelScope,
@@ -121,7 +128,7 @@ class BookViewModel(
             _naverResults.value = items
             if (items.isEmpty()) _naverError.value = "검색 결과가 없습니다"
         } catch (e: Exception) {
-            _naverError.value = "검색 오류: ${e.javaClass.simpleName}: ${e.message ?: "null"}"
+            _naverError.value = "검색 오류가 났어요. 인터넷 연결을 확인하고 다시 찾아 주세요."
             _naverResults.value = emptyList()
         } finally {
             _naverSearching.value = false
@@ -255,15 +262,8 @@ class BookViewModel(
         repository.updateBook(book.copy(highlights = encodeHighlights(parseHighlights(book.highlights) + sentences)))
     }
 
-    fun updateStatus(book: Book, status: ReadingStatus) = viewModelScope.launch {
-        val now = System.currentTimeMillis()
-        repository.updateBook(
-            book.copy(
-                status = status,
-                startDate = if (status == ReadingStatus.READING && book.startDate == null) now else book.startDate,
-                endDate = if (status == ReadingStatus.COMPLETED) now else book.endDate
-            )
-        )
+    fun updateStatus(books: List<Book>, status: ReadingStatus) = viewModelScope.launch {
+        books.forEach { repository.updateBook(it.withStatus(status)) }
     }
 
     fun updateBooksOrder(books: List<Book>) = viewModelScope.launch {
@@ -298,24 +298,24 @@ class BookViewModel(
     val syncState: StateFlow<String?> = _syncState.asStateFlow()
 
     fun uploadToCloud() = viewModelScope.launch {
-        _syncState.value = "업로드 중..."
+        _syncState.value = "백업하는 중..."
         try {
             val books = repository.allBooksIncludingArchived.first()
             firebaseRepo.uploadBooks(books)
-            _syncState.value = "업로드 완료 (${books.size}권)"
+            _syncState.value = "백업했어요 (${books.size}권)"
         } catch (e: Exception) {
-            _syncState.value = "업로드 실패: ${e.localizedMessage}"
+            _syncState.value = "백업 실패: 인터넷 연결을 확인해 주세요"
         }
     }
 
     fun downloadFromCloud() = viewModelScope.launch {
-        _syncState.value = "다운로드 중..."
+        _syncState.value = "불러오는 중..."
         try {
             val books = firebaseRepo.downloadBooks()
             repository.replaceAllBooks(books)
-            _syncState.value = "다운로드 완료 (${books.size}권)"
+            _syncState.value = "불러왔어요 (${books.size}권)"
         } catch (e: Exception) {
-            _syncState.value = "다운로드 실패: ${e.localizedMessage}"
+            _syncState.value = "불러오기 실패: 인터넷 연결을 확인해 주세요"
         }
     }
 

@@ -29,7 +29,17 @@ class BookRepository(
     fun getTotalPagesRead(bookId: Long) = recordDao.getTotalPagesRead(bookId)
 
     suspend fun insertBook(book: Book): Long = bookDao.insertBook(book)
-    suspend fun updateBook(book: Book) = bookDao.updateBook(book.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun updateBook(book: Book) =
+        bookDao.updateBook(book.withArchiveYear().copy(updatedAt = System.currentTimeMillis()))
+
+    /** 지난해 책을 다시 읽거나 완료일을 올해로 고치면 올해 책장으로 되돌린다. */
+    private fun Book.withArchiveYear(): Book {
+        if (archivedYear == null) return this
+        val year = endDate?.let { Calendar.getInstance().apply { timeInMillis = it }.get(Calendar.YEAR) } ?: archivedYear
+        val stays = status == ReadingStatus.COMPLETED && year < Calendar.getInstance().get(Calendar.YEAR)
+        return copy(archivedYear = if (stays) year else null)
+    }
+
     suspend fun updateBooksOrder(books: List<Book>) {
         books.forEachIndexed { index, book ->
             bookDao.updateOrderIndex(book.id, index)

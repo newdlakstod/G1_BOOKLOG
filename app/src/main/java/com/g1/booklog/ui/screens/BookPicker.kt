@@ -96,7 +96,7 @@ internal fun BookPickerSheet(
                             if (note.isNotEmpty()) Text(
                                 note.joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -116,7 +116,7 @@ internal fun BookPickerSheet(
                 } else if (shown.isEmpty()) item {
                     Text(
                         if (books.isEmpty()) "책장이 비어 있어요. 책을 먼저 추가해 주세요." else "찾는 책이 책장에 없어요.",
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp)
                     )
                 }
@@ -132,7 +132,8 @@ internal fun PageField(
     onValueChange: (String) -> Unit,
     style: TextStyle,
     modifier: Modifier = Modifier,
-    placeholder: String = "쪽수"
+    placeholder: String = "쪽수",
+    unit: String = "쪽"
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     Row(
@@ -147,14 +148,14 @@ internal fun PageField(
             textStyle = style.copy(color = ink, textAlign = TextAlign.End),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            modifier = Modifier.widthIn(min = 36.dp).width(IntrinsicSize.Min).semantics { contentDescription = "쪽수" },
+            modifier = Modifier.widthIn(min = 36.dp).width(IntrinsicSize.Min).semantics { contentDescription = placeholder },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterEnd) {
-                    if (value.isEmpty()) Text(placeholder, style = style, color = ink.copy(alpha = 0.45f), maxLines = 1, softWrap = false)
+                    if (value.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                     inner()
                 }
             }
         )
-        if (value.isNotEmpty()) Text("쪽", style = style, color = ink.copy(alpha = 0.6f), modifier = Modifier.padding(start = 2.dp))
+        if (value.isNotEmpty()) Text(unit, style = style, color = ink.copy(alpha = 0.6f), modifier = Modifier.padding(start = 2.dp))
     }
 }

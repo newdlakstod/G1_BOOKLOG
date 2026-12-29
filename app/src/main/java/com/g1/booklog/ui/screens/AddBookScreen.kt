@@ -10,10 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +23,8 @@ import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.data.model.BookGenre
 import com.g1.booklog.data.model.ReadingStatus
+import com.g1.booklog.data.model.withStatus
+import com.g1.booklog.ui.components.*
 import com.g1.booklog.ui.viewmodel.BookViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,17 +32,16 @@ import com.g1.booklog.ui.viewmodel.BookViewModel
 fun AddBookScreen(
     viewModel: BookViewModel,
     onNavigateBack: () -> Unit,
-    onNaverSearch: () -> Unit = {}
+    onSaved: () -> Unit = onNavigateBack
 ) {
     BookFormScreen(
-        title = "책 추가",
+        title = "직접 적어 넣기",
         initialBook = null,
         viewModel = viewModel,
         onNavigateBack = onNavigateBack,
-        onNaverSearch = onNaverSearch,
         onSave = { book ->
             viewModel.addBook(book)
-            onNavigateBack()
+            onSaved()
         }
     )
 }
@@ -78,8 +76,7 @@ fun BookFormScreen(
     initialBook: Book?,
     viewModel: BookViewModel,
     onNavigateBack: () -> Unit,
-    onSave: (Book) -> Unit,
-    onNaverSearch: (() -> Unit)? = null
+    onSave: (Book) -> Unit
 ) {
     var bookTitle by remember { mutableStateOf(initialBook?.title ?: "") }
     var author by remember { mutableStateOf(initialBook?.author ?: "") }
@@ -95,7 +92,6 @@ fun BookFormScreen(
     var authorError by remember { mutableStateOf(false) }
 
     var genreExpanded by remember { mutableStateOf(false) }
-    var statusExpanded by remember { mutableStateOf(false) }
 
     // 표지 검색 다이얼로그
     var showCoverDialog by remember { mutableStateOf(false) }
@@ -125,57 +121,34 @@ fun BookFormScreen(
         }
     }
 
+    fun save() {
+        titleError = bookTitle.isBlank()
+        authorError = author.isBlank()
+        if (titleError || authorError) return
+        val base = initialBook ?: Book(title = "", author = "")
+        onSave(
+            base.copy(
+                title = bookTitle.trim(),
+                author = author.trim(),
+                publisher = publisher.trim(),
+                totalPages = totalPages.toIntOrNull(),
+                publishYear = publishYear.toIntOrNull(),
+                genre = selectedGenre,
+                isbn = isbn.trim(),
+                coverImageUrl = coverImageUrl
+            ).let { if (it.status == selectedStatus && initialBook != null) it else it.withStatus(selectedStatus) }
+        )
+    }
+
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, "뒤로")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        titleError = bookTitle.isBlank()
-                        authorError = author.isBlank()
-                        if (!titleError && !authorError) {
-                            val now = System.currentTimeMillis()
-                            val base = initialBook ?: Book(title = "", author = "")
-                            onSave(
-                                base.copy(
-                                    title = bookTitle.trim(),
-                                    author = author.trim(),
-                                    publisher = publisher.trim(),
-                                    totalPages = totalPages.toIntOrNull(),
-                                    publishYear = publishYear.toIntOrNull(),
-                                    genre = selectedGenre,
-                                    status = selectedStatus,
-                                    isbn = isbn.trim(),
-                                    coverImageUrl = coverImageUrl,
-                                    startDate = when {
-                                        base.startDate != null -> base.startDate
-                                        selectedStatus == ReadingStatus.READING || selectedStatus == ReadingStatus.COMPLETED -> now
-                                        else -> null
-                                    },
-                                    endDate = when {
-                                        base.endDate != null -> base.endDate
-                                        selectedStatus == ReadingStatus.COMPLETED -> now
-                                        else -> null
-                                    }
-                                )
-                            )
-                        }
-                    }) {
-                        Icon(Icons.Default.Check, "저장")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            )
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { PaperTopBar(title, onNavigateBack) },
+        bottomBar = {
+            Button(
+                onClick = ::save,
+                modifier = Modifier.navigationBarsPadding().imePadding().padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().height(54.dp),
+                shape = MaterialTheme.shapes.large
+            ) { Text(if (initialBook == null) "서재에 꽂기" else "저장하기", style = MaterialTheme.typography.titleMedium) }
         }
     ) { paddingValues ->
         Column(
@@ -183,38 +156,12 @@ fun BookFormScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 네이버 검색 버튼 (AddBook 화면에서만 표시)
-            if (onNaverSearch != null) {
-                OutlinedButton(
-                    onClick = onNaverSearch,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("책 검색하기")
-                }
-            }
-
             // 표지 미리보기 + 표지 검색
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val coverModifier = Modifier
-                    .width(88.dp)
-                    .aspectRatio(0.7f)
-                    .clip(RoundedCornerShape(8.dp))
-                if (coverImageUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = coverImageUrl,
-                        contentDescription = "표지",
-                        modifier = coverModifier,
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    BookCoverPlaceholder(title = bookTitle, modifier = coverModifier)
-                }
+                BookCover(bookTitle, coverImageUrl, Modifier.width(96.dp).aspectRatio(0.68f))
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -237,6 +184,8 @@ fun BookFormScreen(
                     )
                 }
             }
+
+            StatusTabs(selectedStatus, { selectedStatus = it })
 
             OutlinedTextField(
                 value = bookTitle,
@@ -312,36 +261,6 @@ fun BookFormScreen(
                             onClick = {
                                 selectedGenre = genre
                                 genreExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = statusExpanded,
-                onExpandedChange = { statusExpanded = it }
-            ) {
-                OutlinedTextField(
-                    value = selectedStatus.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("독서 상태") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor()
-                )
-                ExposedDropdownMenu(
-                    expanded = statusExpanded,
-                    onDismissRequest = { statusExpanded = false }
-                ) {
-                    ReadingStatus.values().forEach { status ->
-                        DropdownMenuItem(
-                            text = { Text(status.label) },
-                            onClick = {
-                                selectedStatus = status
-                                statusExpanded = false
                             }
                         )
                     }

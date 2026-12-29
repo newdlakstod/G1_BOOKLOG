@@ -27,6 +27,9 @@ class FriendViewModel(private val firebaseRepo: FirebaseRepository) : ViewModel(
     private val _friendBooks = MutableStateFlow<List<Book>>(emptyList())
     val friendBooks: StateFlow<List<Book>> = _friendBooks.asStateFlow()
 
+    private val _friendBooksLoading = MutableStateFlow(true)
+    val friendBooksLoading: StateFlow<Boolean> = _friendBooksLoading.asStateFlow()
+
     init {
         viewModelScope.launch {
             try { firebaseRepo.refreshFriendsProfiles() }
@@ -63,8 +66,12 @@ class FriendViewModel(private val firebaseRepo: FirebaseRepository) : ViewModel(
     }
 
     fun loadFriendBooks(friendUid: String) = viewModelScope.launch {
+        // 앞서 본 친구의 책이 잠깐 비치지 않도록 비우고 시작한다
+        _friendBooks.value = emptyList()
+        _friendBooksLoading.value = true
         try { _friendBooks.value = firebaseRepo.getFriendBooks(friendUid) }
         catch (e: Exception) { _message.value = e.message }
+        finally { _friendBooksLoading.value = false }
     }
 
     fun clearMessage() { _message.value = null }

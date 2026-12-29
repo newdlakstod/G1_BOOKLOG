@@ -1,34 +1,39 @@
 package com.g1.booklog.ui.screens
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.g1.booklog.data.model.ReadingStatus
 import com.g1.booklog.data.network.GoogleBookItem
+import com.g1.booklog.ui.components.*
+import com.g1.booklog.ui.theme.ThinLibraryIcon
 import com.g1.booklog.ui.viewmodel.BookViewModel
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,16 +46,14 @@ fun BookSearchScreen(
     val results by viewModel.naverResults.collectAsState()
     val isSearching by viewModel.naverSearching.collectAsState()
     val error by viewModel.naverError.collectAsState()
-    var query by remember { mutableStateOf("") }
-    var hasSearched by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var hasSearched by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     var pendingItem by remember { mutableStateOf<GoogleBookItem?>(null) }
 
-    // 독서 상태 선택 다이얼로그
     pendingItem?.let { item ->
-        StatusPickerDialog(
-            item = item,
-            viewModel = viewModel,
+        AddSheet(
+            item, viewModel,
             onConfirm = { status, cover ->
                 viewModel.addBookFromSearch(item, status, cover)
                 viewModel.clearNaverSearch()
@@ -61,270 +64,122 @@ fun BookSearchScreen(
         )
     }
 
+    fun search() {
+        if (query.isBlank()) return
+        focusManager.clearFocus()
+        viewModel.searchNaverBooks(query)
+        hasSearched = true
+    }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (!hasSearched) { delay(350); runCatching { focus.requestFocus() } } }
+
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("책 검색") },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        viewModel.clearNaverSearch()
-                        onNavigateBack()
-                    }) {
-                        Icon(Icons.Default.ArrowBack, "뒤로")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            )
-        }
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { PaperTopBar("책 추가", onBack = { viewModel.clearNaverSearch(); onNavigateBack() }) }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            // 검색바
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("책 제목 또는 저자 검색", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)) },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = {
-                                focusManager.clearFocus()
-                                viewModel.searchNaverBooks(query)
-                                hasSearched = true
-                            },
-                            enabled = query.isNotBlank() && !isSearching
-                        ) {
-                            Icon(Icons.Default.Search, null)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        focusManager.clearFocus()
-                        viewModel.searchNaverBooks(query)
-                        hasSearched = true
-                    }),
-                    shape = RoundedCornerShape(50.dp)
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("책 제목이나 지은이") },
+                trailingIcon = {
+                    IconButton(onClick = ::search, enabled = query.isNotBlank() && !isSearching) { Icon(Icons.Outlined.Search, "찾기") }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).focusRequester(focus),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { search() }),
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                 )
-            }
-
-            // 로딩
-            if (isSearching) {
-                Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+            )
+            val failed = error?.startsWith("검색 오류") == true
+            when {
+                isSearching -> SearchSkeleton()
+                results.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    EmptyState(
+                        ThinLibraryIcon,
+                        when { failed -> "검색하지 못했어요"; hasSearched -> "찾는 책이 없어요"; else -> "어떤 책을 꽂을까요?" },
+                        when { failed -> "인터넷 연결을 확인하고 다시 찾아 주세요"; hasSearched -> "제목을 조금 바꿔 찾거나 직접 적어 넣을 수 있어요"; else -> "제목이나 지은이로 찾아보세요" }
+                    ) {
+                        if (failed) Button(onClick = ::search) { Text("다시 찾기") }
+                        else OutlinedButton(onClick = onAddManually) { Text("직접 적어 넣기") }
+                    }
                 }
-            }
-
-            // 네트워크 오류만 표시 (결과 없음 메시지는 아래 empty state에서 처리)
-            val errorMsg = error
-            if (!isSearching && errorMsg != null && errorMsg.startsWith("검색 오류")) {
-                Text(
-                    text = errorMsg,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-
-            // 검색 결과 없음 + 직접 추가
-            if (!isSearching && hasSearched && results.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(100.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    Text(
-                        text = "검색 결과가 없습니다",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                    )
-                    Button(
-                        onClick = onAddManually,
-                        shape = RoundedCornerShape(50.dp)
-                    ) {
-                        Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("직접 추가하기")
+                    itemsIndexed(results) { index, item -> ResultItem(item, Modifier.riseIn(index)) { pendingItem = item } }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        TextButton(onClick = onAddManually) { Text("찾는 책이 없나요? 직접 적어 넣기") }
                     }
-                }
-            }
-
-            // 검색 결과 (화면 폭에 맞춰 열 개수 자동 조절)
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(100.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(results) { item ->
-                    BookGridCard(
-                        item = item,
-                        onClick = { pendingItem = item }
-                    )
-                }
-                item(span = { GridItemSpan(3) }) {
-                    Spacer(Modifier.height(24.dp))
                 }
             }
         }
     }
 }
 
+/** 책을 찾는 동안 표지 자리가 은은하게 밝아졌다 어두워진다 */
 @Composable
-private fun StatusPickerDialog(
-    item: GoogleBookItem,
-    viewModel: BookViewModel,
-    onConfirm: (ReadingStatus, String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var selectedStatus by remember { mutableStateOf(ReadingStatus.WANT_TO_READ) }
-    var coverUrl by remember { mutableStateOf(item.getThumbnail()) }
-
-    var showCoverDialog by remember { mutableStateOf(false) }
-    val coverCandidates by viewModel.coverCandidates.collectAsState()
-    val coverSearching by viewModel.coverSearching.collectAsState()
-    if (showCoverDialog) {
-        CoverPickerDialog(
-            candidates = coverCandidates,
-            loading = coverSearching,
-            onPick = { coverUrl = it; showCoverDialog = false; viewModel.clearCoverCandidates() },
-            onDismiss = { showCoverDialog = false; viewModel.clearCoverCandidates() }
-        )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = item.getTitle(),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                // 표지가 없을 때만 표지 추가 UI 노출 (있으면 그대로 둠)
-                if (coverUrl.isBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        BookCoverPlaceholder(
-                            title = item.getTitle(),
-                            modifier = Modifier
-                                .width(48.dp)
-                                .aspectRatio(0.7f)
-                                .clip(RoundedCornerShape(6.dp))
-                        )
-                        OutlinedButton(onClick = {
-                            viewModel.searchCovers(item.getTitle(), item.getIsbn13())
-                            showCoverDialog = true
-                        }) {
-                            Icon(Icons.Default.Image, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("표지 검색")
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                Text(
-                    text = "독서 상태를 선택해주세요",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-                Spacer(Modifier.height(4.dp))
-                ReadingStatus.values().forEach { status ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedStatus = status }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        RadioButton(
-                            selected = selectedStatus == status,
-                            onClick = { selectedStatus = status }
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(status.label, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(selectedStatus, coverUrl) }) {
-                Text("추가")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("취소")
-            }
-        }
+private fun SearchSkeleton() {
+    val pulse by rememberInfiniteTransition(label = "wait").animateFloat(
+        0.45f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse"
     )
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        repeat(2) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                repeat(3) {
+                    Box(
+                        Modifier.weight(1f).aspectRatio(0.68f).graphicsLayer { alpha = pulse }
+                            .clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun BookGridCard(item: GoogleBookItem, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    ) {
-        val thumbnail = item.getThumbnail()
-        if (thumbnail.isNotEmpty()) {
-            AsyncImage(
-                model = thumbnail,
-                contentDescription = item.getTitle(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.7f)
-                    .clip(RoundedCornerShape(8.dp)),
-                contentScale = ContentScale.Crop
-            )
-        } else {
-            BookCoverPlaceholder(
-                title = item.getTitle(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.7f)
-                    .clip(RoundedCornerShape(8.dp))
-            )
+private fun AddSheet(item: GoogleBookItem, viewModel: BookViewModel, onConfirm: (ReadingStatus, String) -> Unit, onDismiss: () -> Unit) {
+    var cover by remember { mutableStateOf(item.getThumbnail()) }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) {
+        val candidates by viewModel.coverCandidates.collectAsState()
+        val searching by viewModel.coverSearching.collectAsState()
+        val close = { picking = false; viewModel.clearCoverCandidates() }
+        CoverPickerDialog(candidates, searching, onPick = { cover = it; close() }, onDismiss = close)
+    }
+    StatusSheet("어디에 꽂을까요?", onPick = { onConfirm(it, cover) }, onDismiss = onDismiss) {
+        Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            BookCover(item.getTitle(), cover, Modifier.size(72.dp, 106.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.getTitle(), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(item.getAuthor(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (cover.isBlank()) TextButton(
+                    onClick = { viewModel.searchCovers(item.getTitle(), item.getIsbn13()); picking = true },
+                    contentPadding = PaddingValues(0.dp)
+                ) { Text("표지 찾기") }
+            }
         }
+    }
+}
 
-        Spacer(Modifier.height(6.dp))
-
+@Composable
+private fun ResultItem(item: GoogleBookItem, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.pressable().fillMaxWidth().clickable(remember { MutableInteractionSource() }, null, onClick = onClick)) {
+        BookCover(item.getTitle(), item.getThumbnail(), Modifier.fillMaxWidth().aspectRatio(0.68f))
+        Spacer(Modifier.height(8.dp))
+        Text(item.getTitle(), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
-            text = item.getTitle(),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Text(
-            text = item.getAuthor(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            item.getAuthor(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
 }

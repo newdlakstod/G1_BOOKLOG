@@ -2,17 +2,21 @@ package com.g1.booklog.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -27,10 +31,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,12 +46,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.data.model.ReadingStatus
+import com.g1.booklog.ui.components.*
+import com.g1.booklog.ui.theme.ThinLibraryIcon
 import com.g1.booklog.ui.viewmodel.BookViewModel
 
 enum class SortOrder(val label: String) {
@@ -74,14 +80,13 @@ fun LibraryScreen(
     onAddBook: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val tabs = listOf("전체", "독서예정", "독서중", "독서완료")
+    val tabs = listOf("전체") + ReadingStatus.entries.map { it.label }
 
-    var selectedTab by remember { mutableStateOf(0) }
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     val isSelectionMode = selectedIds.isNotEmpty()
 
-    var sortOrder by remember { mutableStateOf(SortOrder.ADDED) }
-    var showSortMenu by remember { mutableStateOf(false) }
+    var sortOrder by rememberSaveable { mutableStateOf(SortOrder.ADDED) }
 
     var searchQuery by remember { mutableStateOf("") }
     var isSearchActive by remember { mutableStateOf(false) }
@@ -96,7 +101,7 @@ fun LibraryScreen(
     val scope = rememberCoroutineScope()
 
     // Pager for swipe-to-change-tab
-    val pagerState = rememberPagerState(pageCount = { tabs.size })
+    val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { tabs.size })
 
     LaunchedEffect(selectedTab) {
         if (pagerState.currentPage != selectedTab) pagerState.animateScrollToPage(selectedTab)
@@ -113,7 +118,7 @@ fun LibraryScreen(
     }
 
     // Mutable list for drag reorder
-    val booksList = remember(uiState.allBooks) { uiState.allBooks.toMutableStateList() }
+    val booksList = remember(uiState.shelf) { uiState.shelf.toMutableStateList() }
 
     // Grid drag state (edit mode only)
     val lazyGridState = rememberLazyGridState()
@@ -150,10 +155,10 @@ fun LibraryScreen(
     // Filtered + sorted books for normal pager view
     fun booksForPage(page: Int): List<Book> {
         val filtered = when (page) {
-            1 -> uiState.allBooks.filter { it.status == ReadingStatus.WANT_TO_READ }
-            2 -> uiState.allBooks.filter { it.status == ReadingStatus.READING }
-            3 -> uiState.allBooks.filter { it.status == ReadingStatus.COMPLETED }
-            else -> uiState.allBooks
+            1 -> uiState.shelf.filter { it.status == ReadingStatus.WANT_TO_READ }
+            2 -> uiState.shelf.filter { it.status == ReadingStatus.READING }
+            3 -> uiState.shelf.filter { it.status == ReadingStatus.COMPLETED }
+            else -> uiState.shelf
         }
         return filtered.filter { matchesSearch(it, searchQuery) }.applySortOrder(sortOrder)
     }
@@ -168,25 +173,17 @@ fun LibraryScreen(
 
     BackHandler(enabled = isSelectionMode) { selectedIds = emptySet() }
 
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("선택 삭제") },
-            text = { Text("선택한 ${selectedIds.size}권을 삭제하시겠습니까?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val count = selectedIds.size
-                    uiState.allBooks.filter { it.id in selectedIds }.forEach { viewModel.deleteBook(it) }
-                    selectedIds = emptySet()
-                    showDeleteConfirm = false
-                    scope.launch { snackbarHostState.showSnackbar("${count}권이 삭제됐습니다") }
-                }) { Text("삭제", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("취소") }
-            }
-        )
-    }
+    if (showDeleteConfirm) ConfirmDialog(
+        "${selectedIds.size}권을 지울까요?", "모은 문장과 메모도 함께 지워지고, 되돌릴 수 없어요.", "지우기",
+        onConfirm = {
+            val count = selectedIds.size
+            uiState.shelf.filter { it.id in selectedIds }.forEach { viewModel.deleteBook(it) }
+            selectedIds = emptySet()
+            showDeleteConfirm = false
+            scope.launch { snackbarHostState.showSnackbar("${count}권을 지웠어요") }
+        },
+        onDismiss = { showDeleteConfirm = false }
+    )
 
     pendingTabChange?.let { targetTab ->
         AlertDialog(
@@ -206,40 +203,17 @@ fun LibraryScreen(
         )
     }
 
-    if (showStatusPicker) {
-        AlertDialog(
-            onDismissRequest = { showStatusPicker = false },
-            title = { Text("독서 상태 변경") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(
-                        ReadingStatus.WANT_TO_READ to "독서예정",
-                        ReadingStatus.READING to "독서중",
-                        ReadingStatus.COMPLETED to "독서완료"
-                    ).forEach { (status, label) ->
-                        TextButton(
-                            onClick = {
-                                val count = selectedIds.size
-                                uiState.allBooks.filter { it.id in selectedIds }.forEach {
-                                    viewModel.updateBook(it.copy(status = status))
-                                }
-                                selectedIds = emptySet()
-                                showStatusPicker = false
-                                scope.launch { snackbarHostState.showSnackbar("${count}권의 상태가 변경됐습니다") }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showStatusPicker = false }) { Text("취소") }
-            }
-        )
-    }
+    if (showStatusPicker) StatusSheet(
+        title = "${selectedIds.size}권을 어디에 꽂을까요?",
+        onPick = { status ->
+            val count = selectedIds.size
+            viewModel.updateStatus(uiState.shelf.filter { it.id in selectedIds }, status)
+            selectedIds = emptySet()
+            showStatusPicker = false
+            scope.launch { snackbarHostState.showSnackbar("${count}권을 '${status.label}'로 옮겼어요") }
+        },
+        onDismiss = { showStatusPicker = false }
+    )
 
     Scaffold(
         topBar = {
@@ -247,12 +221,12 @@ fun LibraryScreen(
                 TopAppBar(
                     title = { Text("${selectedIds.size}권 선택됨") },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        titleContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     ),
                     actions = {
                         TextButton(onClick = { selectedIds = emptySet() }) {
-                            Text("취소", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text("취소", color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
                 )
@@ -299,66 +273,17 @@ fun LibraryScreen(
                 )
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
             } else {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text(
-                            "서재",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    actions = {
-                        IconButton(onClick = { isSearchActive = true }) {
-                            Icon(Icons.Default.Search, "검색", tint = MaterialTheme.colorScheme.primary)
-                        }
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) {
-                                Icon(Icons.Default.Sort, "정렬", tint = MaterialTheme.colorScheme.primary)
-                            }
-                            DropdownMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false }
-                            ) {
-                                SortOrder.values().forEach { order ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                if (sortOrder == order) {
-                                                    Icon(
-                                                        Icons.Default.Check, null,
-                                                        modifier = Modifier.size(14.dp),
-                                                        tint = MaterialTheme.colorScheme.primary
-                                                    )
-                                                } else {
-                                                    Spacer(Modifier.size(14.dp))
-                                                }
-                                                Text(order.label, style = MaterialTheme.typography.bodyMedium)
-                                            }
-                                        },
-                                        onClick = {
-                                            sortOrder = order
-                                            showSortMenu = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
-                    )
-                )
+                PaperTopBar("서재") {
+                    IconButton(onClick = { isSearchActive = true }) { Icon(Icons.Outlined.Search, "검색") }
+                    SortMenu(SortOrder.entries, sortOrder, { it.label }) { sortOrder = it }
+                }
             }
         },
         floatingActionButton = {
             if (!isSelectionMode) {
                 FloatingActionButton(
                     onClick = onAddBook,
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    containerColor = MaterialTheme.colorScheme.primary,
+                                        containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
                     Icon(Icons.Default.Add, "책 추가")
@@ -371,7 +296,7 @@ fun LibraryScreen(
                 enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
             ) {
-                Surface(tonalElevation = 8.dp, shadowElevation = 8.dp) {
+                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -400,37 +325,24 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.primary
-            ) {
-                tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = { Text(title, style = MaterialTheme.typography.labelMedium) }
-                    )
-                }
-            }
+            SlidingTabs(
+                tabs, selectedTab, { if (isSelectionMode && it != selectedTab) pendingTabChange = it else selectedTab = it },
+                Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            )
 
             if (isSelectionMode) {
                 // Edit mode: grid with drag handles
                 if (editModeList.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            "등록된 책이 없습니다",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                        )
+                        EmptyState(ThinLibraryIcon, "아직 꽂힌 책이 없어요")
                     }
                 } else {
                     LazyVerticalGrid(
                         state = lazyGridState,
                         columns = GridCells.Adaptive(100.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(editModeList, key = { _, book -> book.id }) { index, book ->
@@ -468,7 +380,7 @@ fun LibraryScreen(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(3.dp)
-                                            .size(22.dp)
+                                            .size(32.dp)
                                             .clip(CircleShape)
                                             .background(Color.Black.copy(alpha = 0.38f))
                                             .pointerInput(Unit) {
@@ -488,9 +400,9 @@ fun LibraryScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            Icons.Default.DragHandle, null,
+                                            Icons.Default.DragHandle, "끌어서 순서 바꾸기",
                                             tint = Color.White,
-                                            modifier = Modifier.size(13.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -508,23 +420,25 @@ fun LibraryScreen(
                     val pageBooks = booksForPage(page)
                     if (pageBooks.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (searchQuery.isNotBlank()) "\"$searchQuery\" 검색 결과가 없습니다"
-                                else "등록된 책이 없습니다",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                            )
+                            if (uiState.isLoading) Unit
+                            else if (searchQuery.isNotBlank()) EmptyState(Icons.Outlined.Search, "찾는 책이 없어요", "'$searchQuery'와 맞는 책이 서재에 없어요")
+                            else EmptyState(ThinLibraryIcon, "아직 꽂힌 책이 없어요") {
+                                OutlinedButton(onClick = onAddBook) { Text("책 추가하기") }
+                            }
                         }
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(100.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(pageBooks, key = { it.id }) { book ->
+                            itemsIndexed(pageBooks, key = { _, it -> it.id }) { index, book ->
                                 BookGridItem(
+                                    modifier = Modifier.animateItem().riseIn(index),
+                                    // 넘기는 중에는 같은 책이 두 쪽에 있을 수 있어, 멈춘 쪽의 표지만 이어 준다
+                                    sharedKey = "cover-library-${book.id}".takeIf { page == pagerState.settledPage },
                                     book = book,
                                     showStatus = page == 0,
                                     isSelected = false,
@@ -538,5 +452,41 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BookGridItem(
+    book: Book,
+    showStatus: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    sharedKey: String? = null
+) {
+    val inset by animateDpAsState(if (isSelected) 8.dp else 0.dp, label = "pick")
+    // 눌림은 크기로 보여 준다. 모서리를 자르면 표지 그림자까지 잘린다.
+    Column(
+        modifier.pressable().fillMaxWidth().combinedClickable(
+            remember { MutableInteractionSource() }, null, onClick = onClick, onLongClick = onLongClick
+        )
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.68f)) {
+            BookCover(book.title, book.coverImageUrl, Modifier.sharedCover(sharedKey).fillMaxSize().padding(inset))
+            // 모서리는 순서를 바꾸는 손잡이 자리라, 표시는 가운데에 둔다
+            androidx.compose.animation.AnimatedVisibility(
+                isSelected, Modifier.align(Alignment.Center), enter = scaleIn(initialScale = 0.5f) + fadeIn(), exit = scaleOut() + fadeOut()
+            ) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Default.Check, "고름", tint = MaterialTheme.colorScheme.onPrimary) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(book.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (showStatus) StatusPill(book.status, Modifier.padding(top = 4.dp))
     }
 }

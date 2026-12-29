@@ -1,677 +1,432 @@
 package com.g1.booklog.ui.screens
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import com.g1.booklog.data.model.Book
-import com.g1.booklog.data.model.ENTRY_SEP
-import com.g1.booklog.data.model.Highlight
-import com.g1.booklog.data.model.ReadingStatus
-import com.g1.booklog.data.model.encodeHighlights
-import com.g1.booklog.data.model.parseHighlights
-import com.g1.booklog.ui.theme.StarColor
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.g1.booklog.data.model.*
+import com.g1.booklog.ui.components.*
+import com.g1.booklog.ui.theme.QuoteStyle
 import com.g1.booklog.ui.viewmodel.BookViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
-// 메모 날짜 구분자 (비인쇄 문자 — 사용자 입력 불가)
-private const val DATE_SEP  = ""
+// 메모 날짜 구분자 (예전 메모에 남아 있을 수 있다)
+private const val DATE_SEP = "\u0002"
 
-private data class MemoEntry(val date: String, val content: String)
+private fun parseMemos(raw: String): List<String> =
+    raw.split(ENTRY_SEP).map { it.substringAfter(DATE_SEP) }.filter { it.isNotBlank() }
 
-private fun parseMemoEntries(raw: String): List<MemoEntry> {
-    if (raw.isBlank()) return emptyList()
-    return raw.split(ENTRY_SEP).filter { it.isNotBlank() }.map { part ->
-        val idx = part.indexOf(DATE_SEP)
-        if (idx >= 0) MemoEntry(part.substring(0, idx), part.substring(idx + 1))
-        else MemoEntry("", part)
-    }
+private fun encodeMemos(memos: List<String>) = memos.filter { it.isNotBlank() }.joinToString(ENTRY_SEP)
+
+/** 아래에서 올라오는 편집 창이 다루는 대상. index가 null이면 새로 쓰는 것이다. */
+private sealed interface Editing {
+    data class Quote(val index: Int?, val value: Highlight) : Editing
+    data class Memo(val index: Int?, val value: String) : Editing
 }
 
+/** 책 상세. 고친 내용은 저장 버튼 없이 바로 저장한다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookDetailScreen(
     bookId: Long,
     viewModel: BookViewModel,
     onNavigateBack: () -> Unit,
-    onEditBook: (Long) -> Unit = {},
-    /** 촬영 화면이 화면 전체를 쓰는 동안 true */
-    onCapturing: (Boolean) -> Unit = {}
+    from: String = "",
+    onEditBook: (Long) -> Unit = {}
 ) {
-    val bookFromDb by viewModel.getBookById(bookId).collectAsState(initial = null)
-
-    // 드래프트: DB에서 처음 받아온 값으로 초기화하고, 이후 DB 변경 무시
+    val stored by remember(bookId) { viewModel.getBookById(bookId) }.collectAsState(initial = null)
+    // 처음 받은 값에서 시작하고, 이후로는 이 화면이 가진 값이 기준이다
     var draft by remember { mutableStateOf<Book?>(null) }
-    if (draft == null && bookFromDb != null) {
-        draft = bookFromDb
-    }
-
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-
+    var saved by remember { mutableStateOf<Book?>(null) }
+    if (draft == null && stored != null) { draft = stored; saved = stored }
+    var justSaved by remember { mutableIntStateOf(0) }
     val book = draft ?: return
 
-    // 별점/한줄평/메모는 별도 로컬 상태로 관리 (즉시 저장 X)
-    var reviewText by remember(book.id) { mutableStateOf(book.review) }
-    var memoEntries by remember(book.id) {
-        mutableStateOf(parseMemoEntries(book.memo).map { it.content }.filter { it.isNotBlank() })
+    fun flush(): Job? {
+        val now = draft ?: return null
+        if (now == saved) return null
+        saved = now
+        return viewModel.updateBook(now)
     }
-    var highlightEntries by remember(book.id) {
-        mutableStateOf(parseHighlights(book.highlights))
-    }
+    fun change(edit: Book.() -> Book) { draft = draft?.edit() }
 
-    fun saveAndBack() {
-        val encodedMemo = memoEntries.filter { it.isNotBlank() }.joinToString(ENTRY_SEP)
-        val encodedHighlights = encodeHighlights(highlightEntries)
-        viewModel.updateBook(book.copy(review = reviewText, memo = encodedMemo, highlights = encodedHighlights))
-        scope.launch {
-            snackbarHostState.showSnackbar("저장됐습니다")
-            onNavigateBack()
-        }
-    }
+    // 잠깐 멈추면 저장하고, 화면을 떠나거나 앱을 내릴 때는 바로 저장한다
+    LaunchedEffect(book) { if (book != saved) { delay(500); flush(); justSaved++ } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { flush() }
+    DisposableEffect(Unit) { onDispose { flush() } }
 
-    // 표지 검색 다이얼로그 (표지 없을 때 상세에서 붙이기)
-    var showCoverDialog by remember { mutableStateOf(false) }
-    val coverCandidates by viewModel.coverCandidates.collectAsState()
-    val coverSearching by viewModel.coverSearching.collectAsState()
-    if (showCoverDialog) {
-        CoverPickerDialog(
-            candidates = coverCandidates,
-            loading = coverSearching,
-            onPick = { draft = book.copy(coverImageUrl = it); showCoverDialog = false; viewModel.clearCoverCandidates() },
-            onDismiss = { showCoverDialog = false; viewModel.clearCoverCandidates() }
-        )
-    }
-
-    // 사진에서 밑줄로 모으기. 상세의 편집 중인 값을 잃지 않도록 화면 이동 없이 위에 띄운다.
-    val scrollState = rememberScrollState()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    var editing by remember { mutableStateOf<Editing?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var showCovers by remember { mutableStateOf(false) }
     var capturing by rememberSaveable { mutableStateOf(false) }
+
     if (capturing) {
-        val latestOnCapturing by rememberUpdatedState(onCapturing)
-        DisposableEffect(Unit) {
-            latestOnCapturing(true)
-            onDispose { latestOnCapturing(false) }
-        }
         val uiState by viewModel.uiState.collectAsState()
         UnderlineCaptureScreen(
-            // 지난해 책장으로 옮긴 책은 목록에 없으므로 지금 보는 책을 넣어 준다
-            books = remember(uiState.allBooks, book.id) {
-                (listOf(book) + uiState.allBooks.filter { it.id != book.id }).map { it.toShelfBook() }
+            books = remember(uiState.shelf, book.id) {
+                (listOf(book) + uiState.shelf.filter { it.id != book.id }).map { it.toShelfBook() }
             },
             startBookId = book.id,
             onCollect = { id, sentences ->
-                if (id == book.id) highlightEntries = highlightEntries.filter { it.text.isNotBlank() } + sentences
-                viewModel.appendHighlights(id, sentences)
+                if (id == book.id) {
+                    change { copy(highlights = encodeHighlights(parseHighlights(highlights) + sentences)) }
+                    flush()
+                } else viewModel.appendHighlights(id, sentences)
             },
             onClose = { capturing = false }
         )
         return
     }
 
+    if (showCovers) {
+        val candidates by viewModel.coverCandidates.collectAsState()
+        val searching by viewModel.coverSearching.collectAsState()
+        val close = { showCovers = false; viewModel.clearCoverCandidates() }
+        CoverPickerDialog(candidates, searching, onPick = { url -> change { copy(coverImageUrl = url) }; close() }, onDismiss = close)
+    }
+    if (confirmDelete) ConfirmDialog(
+        "이 책을 지울까요?", "'${book.title}'에 남긴 문장과 메모도 함께 지워지고, 되돌릴 수 없어요.", "지우기",
+        onConfirm = { saved = draft; viewModel.deleteBook(book); onNavigateBack() },
+        onDismiss = { confirmDelete = false }
+    )
+
+    val quotes = remember(book.highlights) { parseHighlights(book.highlights) }
+    val memos = remember(book.memo) { parseMemos(book.memo) }
+    fun setQuotes(list: List<Highlight>) = change { copy(highlights = encodeHighlights(list)) }
+    fun setMemos(list: List<String>) = change { copy(memo = encodeMemos(list)) }
+    /** 지운 뒤 잠깐 되돌릴 수 있게 한다 */
+    fun undoable(message: String, before: Book.() -> Book) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        if (snackbar.showSnackbar(message, "되돌리기", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) change(before)
+    }
+
+    when (val e = editing) {
+        is Editing.Quote -> WritingSheet(
+            title = if (e.index == null) "문장 쓰기" else "문장 다듬기",
+            hint = "기억하고 싶은 문장", style = QuoteStyle, start = e.value.text, startPage = e.value.page, withPage = true,
+            onDelete = e.index?.let { i ->
+                { val before = book.highlights; setQuotes(quotes.filterIndexed { k, _ -> k != i }); undoable("문장을 지웠어요") { copy(highlights = before) } }
+            },
+            onDone = { text, page ->
+                val new = Highlight(text, page)
+                setQuotes(if (e.index == null) quotes + new else quotes.toMutableList().also { it[e.index] = new })
+            },
+            onDismiss = { editing = null }
+        )
+        is Editing.Memo -> WritingSheet(
+            title = if (e.index == null) "메모 쓰기" else "메모 고치기",
+            hint = "떠오른 생각", style = MaterialTheme.typography.bodyLarge, start = e.value, startPage = null, withPage = false,
+            onDelete = e.index?.let { i ->
+                { val before = book.memo; setMemos(memos.filterIndexed { k, _ -> k != i }); undoable("메모를 지웠어요") { copy(memo = before) } }
+            },
+            onDone = { text, _ -> setMemos(if (e.index == null) memos + text else memos.toMutableList().also { it[e.index] = text }) },
+            onDismiss = { editing = null }
+        )
+        null -> Unit
+    }
+
+    val ground = MaterialTheme.colorScheme.background
+    val tint by animateColorAsState(coverTint(book.title, book.coverImageUrl), tween(500), label = "tint")
+    val fadeAt = with(LocalDensity.current) { 220.dp.toPx() }
+    val scrolled by remember { derivedStateOf { ((scroll.value - fadeAt) / (fadeAt * 0.4f)).coerceIn(0f, 1f) } }
+
     Scaffold(
-        snackbarHost = { BookLogSnackbarHost(snackbarHostState) },
+        containerColor = ground,
+        snackbarHost = { BookLogSnackbarHost(snackbar) },
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(book.title, maxLines = 1, color = MaterialTheme.colorScheme.primary) },
-                actions = {
-                    IconButton(onClick = { onEditBook(book.id) }) {
-                        Icon(Icons.Default.Edit, "책 정보 수정", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(onClick = { saveAndBack() }) {
-                        Icon(Icons.Default.Check, "수정완료", tint = MaterialTheme.colorScheme.primary)
-                    }
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.primary,
-                    actionIconContentColor = MaterialTheme.colorScheme.primary
-                )
-            )
-        }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .imePadding()
-                .verticalScroll(scrollState)
-        ) {
-            BookHeader(
-                book = book,
-                onSearchCover = {
-                    viewModel.searchCovers(book.title, book.isbn)
-                    showCoverDialog = true
-                }
-            )
-
-            StatusSection(
-                book = book,
-                onStatusChange = { status ->
-                    val now = System.currentTimeMillis()
-                    draft = book.copy(
-                        status = status,
-                        startDate = if (status == ReadingStatus.READING && book.startDate == null) now else book.startDate,
-                        endDate = when (status) {
-                            ReadingStatus.COMPLETED -> book.endDate ?: now
-                            ReadingStatus.READING -> null
-                            else -> book.endDate
-                        }
+            PaperTopBar(book.title, onNavigateBack, ground.copy(alpha = scrolled), titleAlpha = scrolled) {
+                SavedMark(justSaved)
+                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "더보기") }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("책 정보 수정") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                        onClick = { menu = false; scope.launch { flush()?.join(); onEditBook(book.id) } }
                     )
-                },
-                onEndDateChange = { millis ->
-                    val newStatus = if (millis != null && millis <= todayEndMillis() &&
-                        book.status != ReadingStatus.COMPLETED) ReadingStatus.COMPLETED
-                    else book.status
-                    draft = book.copy(endDate = millis, status = newStatus)
+                    DropdownMenuItem(
+                        text = { Text("표지 바꾸기") },
+                        leadingIcon = { Icon(Icons.Outlined.Image, null) },
+                        onClick = { menu = false; viewModel.searchCovers(book.title, book.isbn); showCovers = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("책 지우기", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { menu = false; confirmDelete = true }
+                    )
                 }
-            )
+            }
+        }
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().imePadding().verticalScroll(scroll),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Brush.verticalGradient(0f to tint.copy(alpha = 0.42f), 1f to tint.copy(alpha = 0f)))
+                    .padding(top = padding.calculateTopPadding() + 8.dp, start = 28.dp, end = 28.dp, bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                BookCover(
+                    book.title, book.coverImageUrl,
+                    Modifier.sharedCover("cover-$from-${book.id}".takeIf { from.isNotEmpty() }).width(148.dp).aspectRatio(0.68f),
+                    corner = 8.dp, elevation = 16.dp
+                )
+                Spacer(Modifier.height(22.dp))
+                Text(book.title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Text(book.author, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                val facts = listOfNotNull(
+                    book.publisher.ifBlank { null }, book.publishYear?.toString(),
+                    book.genre.label.takeIf { book.genre != BookGenre.OTHER }
+                )
+                if (facts.isNotEmpty()) Text(
+                    facts.joinToString(" · "), Modifier.padding(top = 2.dp), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-            RatingReviewSection(
-                book = book,
-                reviewText = reviewText,
-                onReviewTextChange = { reviewText = it },
-                onRatingChange = { draft = book.copy(rating = it) }
-            )
+            Column(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                StatusTabs(book.status, { next -> change { withStatus(next) } }, Modifier.riseIn(0))
+                AnimatedContent(
+                    book.status, label = "status",
+                    transitionSpec = { (fadeIn(tween(220, 80)) togetherWith fadeOut(tween(100))).using(SizeTransform(clip = false)) }
+                ) { status ->
+                    when (status) {
+                        ReadingStatus.WANT_TO_READ -> Spacer(Modifier.fillMaxWidth())
+                        ReadingStatus.READING -> ProgressCard(book.currentPage, book.totalPages, Modifier.riseIn(1)) { page, total ->
+                            change { copy(currentPage = page, totalPages = total) }
+                        }
+                        ReadingStatus.COMPLETED -> EndDateCard(book.endDate, Modifier.riseIn(1)) { change { copy(endDate = it) } }
+                    }
+                }
 
-            MemoSection(
-                entries = memoEntries,
-                onEntriesChange = { memoEntries = it }
-            )
+                PaperCard(Modifier.riseIn(2)) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        StarRatingInput(book.rating, { change { copy(rating = it) } })
+                        Spacer(Modifier.height(8.dp))
+                        PlainField(
+                            book.review, { change { copy(review = it) } }, "한 줄로 남긴다면",
+                            QuoteStyle.copy(textAlign = TextAlign.Center), Modifier.fillMaxWidth()
+                        )
+                    }
+                }
 
-            HighlightSection(
-                entries = highlightEntries,
-                onEntriesChange = { highlightEntries = it },
-                onCapture = { capturing = true }
-            )
+                SectionTitle("모은 문장", Modifier.padding(top = 12.dp).riseIn(3)) {
+                    IconButton(onClick = { editing = Editing.Quote(null, Highlight("")) }) { Icon(Icons.Outlined.Edit, "문장 직접 쓰기") }
+                    Button(
+                        onClick = { capturing = true },
+                        colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                    ) {
+                        Icon(Icons.Outlined.PhotoCamera, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("찍어서 담기")
+                    }
+                }
+                if (quotes.isEmpty()) Hint("책을 찍고 밑줄을 그으면 문장이 여기에 모여요.")
+                quotes.forEachIndexed { index, quote ->
+                    QuoteCard(quote.text, Modifier.riseIn(3 + index), onClick = { editing = Editing.Quote(index, quote) }) {
+                        Text(
+                            quote.page?.let { "${it}쪽" } ?: "쪽수 적기",
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(24.dp))
+                SectionTitle("메모", Modifier.padding(top = 12.dp).riseIn(4)) {
+                    IconButton(onClick = { editing = Editing.Memo(null, "") }) { Icon(Icons.Outlined.Add, "메모 쓰기") }
+                }
+                if (memos.isEmpty()) Hint("읽다가 떠오른 생각을 적어 두세요.")
+                memos.forEachIndexed { index, memo ->
+                    PaperCard(Modifier.riseIn(4 + index), onClick = { editing = Editing.Memo(index, memo) }, padding = 16.dp) {
+                        Text(memo, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Spacer(Modifier.height(24.dp + padding.calculateBottomPadding()))
+            }
         }
     }
 }
 
-private fun todayEndMillis(): Long = Calendar.getInstance().apply {
-    set(Calendar.HOUR_OF_DAY, 23)
-    set(Calendar.MINUTE, 59)
-    set(Calendar.SECOND, 59)
-    set(Calendar.MILLISECOND, 999)
-}.timeInMillis
-
 @Composable
-private fun BookHeader(book: Book, onSearchCover: () -> Unit = {}) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        if (book.coverImageUrl.isNotEmpty()) {
-            AsyncImage(
-                model = book.coverImageUrl,
-                contentDescription = book.title,
-                modifier = Modifier
-                    .size(100.dp, 140.dp)
-                    .shadow(elevation = 10.dp, shape = RoundedCornerShape(10.dp))
-                    .clip(RoundedCornerShape(10.dp)),
-                contentScale = ContentScale.Crop
-            )
-        } else {
-            // 표지 없을 때만: 플레이스홀더 + 표지 검색
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BookCoverPlaceholder(
-                    title = book.title,
-                    modifier = Modifier
-                        .size(100.dp, 140.dp)
-                        .shadow(elevation = 10.dp, shape = RoundedCornerShape(10.dp))
-                )
-                TextButton(onClick = onSearchCover) {
-                    Icon(Icons.Default.Image, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("표지 검색")
-                }
-            }
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(text = book.title, style = MaterialTheme.typography.titleLarge)
-            Text(
-                text = book.author,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-            )
-            if (book.publisher.isNotEmpty()) {
-                Text(
-                    text = book.publisher,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                )
-            }
-            if (book.publishYear != null) {
-                Text(
-                    text = "${book.publishYear}년 출판",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                )
-            }
-            Text(
-                text = book.genre.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-            )
+private fun Hint(text: String) =
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** 저장될 때마다 잠깐 나타났다 사라지는 표시 */
+@Composable
+private fun SavedMark(count: Int) {
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(count) { if (count > 0) { show = true; delay(1400); show = false } }
+    AnimatedVisibility(show, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Text("저장됨", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
     }
-    HorizontalDivider()
+}
+
+/** 어디까지 읽었는지. 막대를 끌거나 숫자를 눌러 적는다. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProgressCard(page: Int, total: Int?, modifier: Modifier, onChange: (page: Int, total: Int?) -> Unit) {
+    val all = total ?: 0
+    PaperCard(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("여기까지 읽었어요", style = MaterialTheme.typography.titleSmall)
+                if (all > 0) Text(
+                    "${(page * 100 / all).coerceIn(0, 100)}% · ${(all - page).coerceAtLeast(0)}쪽 남음",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            PageField(
+                if (page > 0) page.toString() else "",
+                { text -> onChange((text.toIntOrNull() ?: 0).let { if (all > 0) it.coerceAtMost(all) else it }, total) },
+                MaterialTheme.typography.titleMedium
+            )
+            if (all > 0) Text(" / $all", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (all > 0) Slider(
+            value = page.toFloat().coerceIn(0f, all.toFloat()),
+            onValueChange = { onChange(Math.round(it), total) },
+            valueRange = 0f..all.toFloat(),
+            modifier = Modifier.padding(top = 4.dp),
+            thumb = {
+                Box(
+                    Modifier.size(22.dp).shadow(3.dp, CircleShape).background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .padding(7.dp).background(MaterialTheme.colorScheme.onPrimary, CircleShape)
+                )
+            },
+            track = {
+                val read = (page.toFloat() / all).coerceIn(0f, 1f)
+                Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(read).background(MaterialTheme.colorScheme.primary))
+                }
+            }
+        ) else Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "전체 쪽수를 적으면 진행률이 보여요", Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            // 한 글자 칠 때마다 막대로 바뀌지 않도록 다 적은 뒤에 넘긴다
+            var typed by remember { mutableStateOf("") }
+            PageField(typed, { typed = it }, MaterialTheme.typography.titleMedium, placeholder = "전체")
+            TextButton(onClick = { typed.toIntOrNull()?.takeIf { it > 0 }?.let { onChange(page.coerceAtMost(it), it) } }, enabled = typed.isNotEmpty()) { Text("확인") }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StatusSection(
-    book: Book,
-    onStatusChange: (ReadingStatus) -> Unit,
-    onEndDateChange: (Long?) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    var showEndDatePicker by remember { mutableStateOf(false) }
-    val dateFormat = SimpleDateFormat("yyyy.MM.dd", Locale.KOREA)
-
-    val endPickerState = rememberDatePickerState(
-        initialSelectedDateMillis = book.endDate ?: System.currentTimeMillis()
-    )
-
-    if (showEndDatePicker) {
+private fun EndDateCard(endDate: Long?, modifier: Modifier, onChange: (Long) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    if (picking) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = endDate ?: System.currentTimeMillis())
         DatePickerDialog(
-            onDismissRequest = { showEndDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    onEndDateChange(endPickerState.selectedDateMillis)
-                    showEndDatePicker = false
-                }) { Text("확인") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEndDatePicker = false }) { Text("취소") }
-            }
-        ) { DatePicker(state = endPickerState) }
+            onDismissRequest = { picking = false },
+            confirmButton = { TextButton(onClick = { state.selectedDateMillis?.let(onChange); picking = false }) { Text("확인") } },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text("취소") } }
+        ) { DatePicker(state) }
     }
-
-    Column(modifier = Modifier.padding(16.dp)) {
-        Text("독서 상태", style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(8.dp))
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { expanded = it }
-        ) {
-            OutlinedTextField(
-                value = book.status.label,
-                onValueChange = {},
-                readOnly = true,
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(),
-                shape = RoundedCornerShape(12.dp)
-            )
-            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                ReadingStatus.values().forEach { status ->
-                    DropdownMenuItem(
-                        text = { Text(status.label) },
-                        onClick = {
-                            if (book.status != status) onStatusChange(status)
-                            expanded = false
-                        }
-                    )
-                }
-            }
-        }
-
-        if (book.status == ReadingStatus.READING || book.status == ReadingStatus.COMPLETED) {
-            Spacer(modifier = Modifier.height(8.dp))
-            DateRow(
-                label = "독서 완료일",
-                dateText = book.endDate?.let { dateFormat.format(Date(it)) },
-                onClick = { showEndDatePicker = true },
-                onClear = {
-                    onEndDateChange(null)
-                    if (book.status == ReadingStatus.COMPLETED) onStatusChange(ReadingStatus.READING)
-                }
-            )
-        }
-    }
-    HorizontalDivider()
-}
-
-@Composable
-private fun DateRow(
-    label: String,
-    dateText: String?,
-    onClick: () -> Unit,
-    onClear: (() -> Unit)? = null
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                Icons.Default.CalendarToday, null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    PaperCard(modifier, onClick = { picking = true }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Outlined.CalendarToday, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.tertiary)
+            Text("다 읽은 날", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             Text(
-                text = dateText ?: "날짜 설정",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (dateText != null) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.primary
+                endDate?.let { SimpleDateFormat("yyyy년 M월 d일", Locale.KOREA).format(Date(it)) } ?: "날짜 정하기",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (dateText != null && onClear != null) {
-                IconButton(onClick = onClear, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        Icons.Default.Close, null,
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                    )
-                }
-            }
         }
     }
 }
 
-// ── 별점 & 한줄평 ─────────────────────────────────────────────────────────
-
+/** 테두리 없이 종이에 바로 쓰는 듯한 입력 칸 */
 @Composable
-private fun RatingReviewSection(
-    book: Book,
-    reviewText: String,
-    onReviewTextChange: (String) -> Unit,
-    onRatingChange: (Float) -> Unit
-) {
-    Column(modifier = Modifier.padding(16.dp)) {
-        Text("별점 & 한줄평", style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            repeat(5) { index ->
-                val starValue = (index + 1).toFloat()
-                Icon(
-                    imageVector = if (index < book.rating) Icons.Default.Star else Icons.Default.StarOutline,
-                    contentDescription = null,
-                    tint = StarColor,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clickable {
-                            onRatingChange(if (book.rating == starValue) 0f else starValue)
-                        }
-                )
-            }
-            if (book.rating > 0f) {
-                Text(
-                    text = String.format("%.1f", book.rating),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                )
-                IconButton(onClick = { onRatingChange(0f) }, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        Icons.Default.Close, "별점 취소",
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = reviewText,
-            onValueChange = onReviewTextChange,
-            label = { Text("한줄평") },
-            placeholder = { Text("한줄평을 남겨보세요") },
-            modifier = Modifier.fillMaxWidth(),
-            maxLines = 3,
-            shape = RoundedCornerShape(12.dp)
-        )
-    }
-    HorizontalDivider()
-}
-
-// ── 메모 (항목 추가형) ────────────────────────────────────────────────────
-
-@Composable
-private fun MemoSection(
-    entries: List<String>,
-    onEntriesChange: (List<String>) -> Unit
-) {
-    Column(modifier = Modifier.padding(16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("메모", style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = { onEntriesChange(entries + "") }) {
-                Icon(Icons.Default.Add, "메모 추가", modifier = Modifier.size(20.dp))
-            }
-        }
-
-        if (entries.isEmpty()) {
-            TextButton(
-                onClick = { onEntriesChange(listOf("")) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("첫 메모를 남겨보세요")
-            }
-        } else {
-            entries.forEachIndexed { index, content ->
-                Spacer(modifier = Modifier.height(8.dp))
-                MemoEntryCard(
-                    content = content,
-                    onContentChange = { newContent ->
-                        onEntriesChange(entries.toMutableList().also { it[index] = newContent })
-                    },
-                    onDelete = {
-                        onEntriesChange(entries.toMutableList().also { it.removeAt(index) })
-                    }
-                )
-            }
-        }
-    }
-    HorizontalDivider()
-}
-
-// ── 필사 (하이라이트) ─────────────────────────────────────────────────────
-
-@Composable
-private fun HighlightSection(
-    entries: List<Highlight>,
-    onEntriesChange: (List<Highlight>) -> Unit,
-    onCapture: () -> Unit
-) {
-    Column(modifier = Modifier.padding(16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("필사", style = MaterialTheme.typography.titleMedium)
-            Row {
-                IconButton(onClick = onCapture) {
-                    Icon(Icons.Default.PhotoCamera, "사진에 밑줄 그어 추가", modifier = Modifier.size(20.dp))
-                }
-                IconButton(onClick = { onEntriesChange(entries + Highlight("")) }) {
-                    Icon(Icons.Default.Add, "필사 추가", modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-
-        if (entries.isEmpty()) {
-            TextButton(
-                onClick = onCapture,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.PhotoCamera, null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("책을 찍고 밑줄을 그어 남겨보세요")
-            }
-        } else {
-            entries.forEachIndexed { index, entry ->
-                Spacer(modifier = Modifier.height(8.dp))
-                HighlightEntryCard(
-                    entry = entry,
-                    onChange = { newContent ->
-                        onEntriesChange(entries.toMutableList().also { it[index] = newContent })
-                    },
-                    onDelete = {
-                        onEntriesChange(entries.toMutableList().also { it.removeAt(index) })
-                    }
-                )
-            }
-        }
-    }
-    HorizontalDivider()
-}
-
-@Composable
-private fun HighlightEntryCard(
-    entry: Highlight,
-    onChange: (Highlight) -> Unit,
-    onDelete: () -> Unit
-) {
-    val content = entry.text
-    val textColor = MaterialTheme.colorScheme.onSurface
-    val hintColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-    val accentColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Box(
-            modifier = Modifier
-                .width(4.dp)
-                .fillMaxHeight()
-                .background(accentColor)
-        )
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(Modifier.weight(1f)) {
-                BasicTextField(
-                    value = content,
-                    onValueChange = { onChange(entry.copy(text = it)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = textColor,
-                        lineHeight = 22.sp
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    decorationBox = { inner ->
-                        if (content.isEmpty()) {
-                            Text("기억하고 싶은 구절을 입력하세요", style = MaterialTheme.typography.bodyMedium, color = hintColor)
-                        }
-                        inner()
-                    }
-                )
-                Spacer(Modifier.height(8.dp))
-                PageField(
-                    value = entry.page?.toString().orEmpty(),
-                    onValueChange = { onChange(entry.copy(page = it.toIntOrNull())) },
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    Icons.Default.Close, "삭제",
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MemoEntryCard(
-    content: String,
-    onContentChange: (String) -> Unit,
-    onDelete: () -> Unit
-) {
-    val textColor = MaterialTheme.colorScheme.onSurface
-    val hintColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        BasicTextField(
-            value = content,
-            onValueChange = onContentChange,
-            modifier = Modifier.weight(1f),
-            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                color = textColor,
-                lineHeight = 22.sp
-            ),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            decorationBox = { inner ->
-                if (content.isEmpty()) {
-                    Text("내용을 입력하세요", style = MaterialTheme.typography.bodyMedium, color = hintColor)
-                }
+private fun PlainField(value: String, onChange: (String) -> Unit, hint: String, style: TextStyle, modifier: Modifier = Modifier) {
+    BasicTextField(
+        value, onChange, modifier,
+        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        decorationBox = { inner ->
+            Box(contentAlignment = if (style.textAlign == TextAlign.Center) Alignment.Center else Alignment.TopStart) {
+                if (value.isEmpty()) Text(hint, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 inner()
             }
-        )
-        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-            Icon(
-                Icons.Default.Close, "삭제",
-                modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+        }
+    )
+}
+
+/** 문장과 메모를 쓰는 창. 닫으면 쓴 글이 그대로 저장된다. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WritingSheet(
+    title: String, hint: String, style: TextStyle, start: String, startPage: Int?, withPage: Boolean,
+    onDelete: (() -> Unit)?, onDone: (String, Int?) -> Unit, onDismiss: () -> Unit
+) {
+    var text by rememberSaveable { mutableStateOf(start) }
+    var page by rememberSaveable { mutableStateOf(startPage?.toString().orEmpty()) }
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val focus = remember { FocusRequester() }
+    fun finish() {
+        val changed = text != start || page.toIntOrNull() != startPage
+        if (changed && text.isNotBlank()) onDone(text.trim(), page.toIntOrNull())
+        onDismiss()
+    }
+    ModalBottomSheet(onDismissRequest = ::finish, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                if (withPage) PageField(page, { page = it }, MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(Modifier.height(16.dp))
+            PlainField(
+                text, { text = it }, hint, style,
+                Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 320.dp).focusRequester(focus)
             )
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onDelete != null) TextButton(onClick = { onDismiss(); onDelete() }) { Text("지우기", color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = { scope.launch { sheet.hide(); finish() } }) { Text("완료") }
+            }
         }
     }
+    LaunchedEffect(Unit) { if (start.isEmpty()) { delay(300); runCatching { focus.requestFocus() } } }
 }
 
 /** 문장을 담을 책을 고르는 목록에 쓰는 모양 */

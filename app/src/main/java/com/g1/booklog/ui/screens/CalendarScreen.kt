@@ -1,27 +1,29 @@
 package com.g1.booklog.ui.screens
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.data.model.ReadingStatus
+import com.g1.booklog.ui.components.*
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import java.util.*
 
@@ -29,7 +31,7 @@ private val DAY_LABELS = listOf("일", "월", "화", "수", "목", "금", "토")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CalendarScreen(viewModel: BookViewModel) {
+fun CalendarScreen(viewModel: BookViewModel, onBookClick: (Long) -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsState()
 
     val now = Calendar.getInstance()
@@ -43,194 +45,110 @@ fun CalendarScreen(viewModel: BookViewModel) {
     var selectedDayBooks by remember { mutableStateOf<List<Book>>(emptyList()) }
     var selectedDay by remember { mutableStateOf<Int?>(null) }
 
-    // day -> completed books with endDate in this month
-    val completedOnDay: Map<Int, List<Book>> = remember(uiState.allBooks, displayYear, displayMonth) {
-        uiState.allBooks
-            .filter { book ->
-                book.status == ReadingStatus.COMPLETED &&
-                book.endDate != null &&
-                Calendar.getInstance().apply { timeInMillis = book.endDate }.let {
-                    it.get(Calendar.YEAR) == displayYear &&
-                    it.get(Calendar.MONTH) == displayMonth
-                }
-            }
-            .groupBy { book ->
-                Calendar.getInstance().apply { timeInMillis = book.endDate!! }
-                    .get(Calendar.DAY_OF_MONTH)
-            }
+    // 달마다 날짜별 완독한 책
+    val finished: Map<Triple<Int, Int, Int>, List<Book>> = remember(uiState.shelf) {
+        uiState.shelf.filter { it.status == ReadingStatus.COMPLETED && it.endDate != null }.groupBy { book ->
+            Calendar.getInstance().apply { timeInMillis = book.endDate!! }
+                .let { Triple(it.get(Calendar.YEAR), it.get(Calendar.MONTH), it.get(Calendar.DAY_OF_MONTH)) }
+        }
     }
-
-    val firstDayCal = Calendar.getInstance().apply {
-        set(Calendar.YEAR, displayYear)
-        set(Calendar.MONTH, displayMonth)
-        set(Calendar.DAY_OF_MONTH, 1)
+    val monthCount = finished.entries.sumOf { (day, books) -> if (day.first == displayYear && day.second == displayMonth) books.size else 0 }
+    fun move(step: Int) {
+        val month = displayYear * 12 + displayMonth + step
+        displayYear = month / 12
+        displayMonth = month % 12
     }
-    val daysInMonth    = firstDayCal.getActualMaximum(Calendar.DAY_OF_MONTH)
-    val firstDayOfWeek = firstDayCal.get(Calendar.DAY_OF_WEEK) - 1  // 0=Sun…6=Sat
-
-    val totalCells = ((firstDayOfWeek + daysInMonth + 6) / 7) * 7
-    val weeks = List(totalCells) { i ->
-        val day = i - firstDayOfWeek + 1
-        if (day in 1..daysInMonth) day else null
-    }.chunked(7)
 
     selectedDay?.let { day ->
-        AlertDialog(
-            onDismissRequest = { selectedDay = null },
-            title = { Text("${displayYear}년 ${displayMonth + 1}월 ${day}일") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    selectedDayBooks.forEach { book ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (book.coverImageUrl.isNotEmpty()) {
-                                AsyncImage(
-                                    model = book.coverImageUrl,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(32.dp, 46.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                BookCoverPlaceholder(
-                                    title = book.title,
-                                    modifier = Modifier.size(32.dp, 46.dp)
-                                )
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    book.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (book.author.isNotBlank()) {
-                                    Text(
-                                        book.author,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
+        ModalBottomSheet(onDismissRequest = { selectedDay = null }, containerColor = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+                Text("${displayMonth + 1}월 ${day}일에 다 읽은 책", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(8.dp))
+                selectedDayBooks.forEach { book ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .clickable { selectedDay = null; onBookClick(book.id) }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        BookCover(book.title, book.coverImageUrl, Modifier.size(48.dp, 70.dp), corner = 4.dp, elevation = 3.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(book.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            if (book.rating > 0f) StarRatingDisplay(book.rating, starSize = 14.dp)
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedDay = null }) { Text("닫기") }
             }
-        )
+        }
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        "달력",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
+            PaperTopBar("달력") {
+                if (displayYear != todayYear || displayMonth != todayMonth) TextButton(onClick = {
+                    displayYear = todayYear; displayMonth = todayMonth
+                }) { Text("이번 달") }
+            }
         }
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            // ── 월 네비게이션 ────────────────────────────────────────
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                IconButton(onClick = {
-                    if (displayMonth == 0) { displayMonth = 11; displayYear-- }
-                    else displayMonth--
-                }) {
-                    Icon(Icons.Default.KeyboardArrowLeft, "이전 달")
+        Column(Modifier.fillMaxSize().padding(paddingValues).padding(horizontal = 12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${displayYear}년 ${displayMonth + 1}월", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        if (monthCount > 0) "${monthCount}권 완독" else "완독한 책이 없어요",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    text = "${displayYear}년 ${displayMonth + 1}월",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                IconButton(onClick = {
-                    if (displayMonth == 11) { displayMonth = 0; displayYear++ }
-                    else displayMonth++
-                }) {
-                    Icon(Icons.Default.KeyboardArrowRight, "다음 달")
-                }
+                IconButton(onClick = { move(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "이전 달") }
+                IconButton(onClick = { move(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "다음 달") }
             }
-
-            // ── 요일 헤더 ────────────────────────────────────────────
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 DAY_LABELS.forEachIndexed { idx, label ->
                     Text(
-                        text = label,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 4.dp),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = when (idx) {
-                            0    -> MaterialTheme.colorScheme.error
-                            6    -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        }
+                        label, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
+                        color = if (idx == 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-
-            HorizontalDivider(thickness = 0.5.dp)
-
-            // ── 달력 그리드 ──────────────────────────────────────────
-            Column(modifier = Modifier.weight(1f)) {
-                weeks.forEachIndexed { weekIdx, week ->
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    ) {
-                        week.forEachIndexed { dayIdx, day ->
-                            val dayBooks = day?.let { completedOnDay[it] } ?: emptyList()
-                            DayCell(
-                                day       = day,
-                                books     = dayBooks,
-                                isToday   = day != null
-                                            && displayYear  == todayYear
-                                            && displayMonth == todayMonth
-                                            && day == todayDay,
-                                isSunday   = dayIdx == 0,
-                                isSaturday = dayIdx == 6,
-                                onClick    = if (dayBooks.isNotEmpty() && day != null) {
-                                    { selectedDay = day; selectedDayBooks = dayBooks }
-                                } else null,
-                                modifier   = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                            )
+            // 달이 넘어가는 방향으로 종이가 밀린다. 옆으로 쓸어도 넘어간다.
+            var dragged by remember { mutableFloatStateOf(0f) }
+            AnimatedContent(
+                targetState = displayYear * 12 + displayMonth,
+                modifier = Modifier.weight(1f).pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onDragEnd = { if (dragged > 60.dp.toPx()) move(-1) else if (dragged < -60.dp.toPx()) move(1) }
+                    ) { _, amount -> dragged += amount }
+                },
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (fadeIn(tween(240, 60)) + slideInHorizontally(tween(340)) { it / 4 * dir }) togetherWith
+                        (fadeOut(tween(140)) + slideOutHorizontally(tween(280)) { -it / 6 * dir })
+                },
+                label = "month"
+            ) { month ->
+                val year = month / 12
+                val index = month % 12
+                val first = Calendar.getInstance().apply { set(year, index, 1) }
+                val days = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+                val lead = first.get(Calendar.DAY_OF_WEEK) - 1
+                Column(Modifier.fillMaxSize()) {
+                    List((lead + days + 6) / 7 * 7) { i -> (i - lead + 1).takeIf { it in 1..days } }.chunked(7).forEach { week ->
+                        Row(Modifier.weight(1f).fillMaxWidth()) {
+                            week.forEachIndexed { column, day ->
+                                val books = day?.let { finished[Triple(year, index, it)] }.orEmpty()
+                                DayCell(
+                                    day = day, books = books,
+                                    isToday = year == todayYear && index == todayMonth && day == todayDay,
+                                    isSunday = column == 0,
+                                    onClick = if (books.isEmpty() || day == null) null else { { selectedDayBooks = books; selectedDay = day } },
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                            }
                         }
-                    }
-                    if (weekIdx < weeks.lastIndex) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
                     }
                 }
             }
@@ -244,88 +162,34 @@ private fun DayCell(
     books: List<Book>,
     isToday: Boolean,
     isSunday: Boolean,
-    isSaturday: Boolean,
-    onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onClick: (() -> Unit)?,
+    modifier: Modifier
 ) {
-    Box(modifier = modifier.padding(1.5.dp).then(
-        if (onClick != null) Modifier.clickable { onClick() } else Modifier
-    )) {
-        if (day != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 1.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // 날짜 숫자
-                Box(
-                    modifier = if (isToday)
-                        Modifier.size(20.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    else
-                        Modifier.size(20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = day.toString(),
-                        fontSize = 10.sp,
-                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                        color = when {
-                            isToday    -> MaterialTheme.colorScheme.onPrimary
-                            isSunday   -> MaterialTheme.colorScheme.error
-                            isSaturday -> MaterialTheme.colorScheme.primary
-                            else       -> MaterialTheme.colorScheme.onSurface
-                        },
-                        textAlign = TextAlign.Center
-                    )
+    Column(
+        modifier.then(if (onClick != null) Modifier.pressable().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick) else Modifier).padding(horizontal = 3.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (day == null) return@Column
+        Box(
+            Modifier.size(24.dp).clip(CircleShape).background(if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                day.toString(), style = MaterialTheme.typography.labelSmall,
+                color = when {
+                    isToday -> MaterialTheme.colorScheme.onPrimary
+                    isSunday -> MaterialTheme.colorScheme.tertiary
+                    else -> MaterialTheme.colorScheme.onSurface
                 }
-
-                // 책 표지
-                if (books.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(RoundedCornerShape(3.dp))
-                    ) {
-                        val book = books.first()
-                        if (book.coverImageUrl.isNotEmpty()) {
-                            AsyncImage(
-                                model = book.coverImageUrl,
-                                contentDescription = book.title,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            BookCoverPlaceholder(
-                                title = book.title,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        // 같은 날 2권 이상이면 뱃지 표시
-                        if (books.size > 1) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .size(13.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "+${books.size - 1}",
-                                    fontSize = 6.sp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                }
-            }
+            )
+        }
+        if (books.isNotEmpty()) Box(Modifier.weight(1f, fill = false).padding(vertical = 2.dp).aspectRatio(0.68f)) {
+            BookCover(books.first().title, books.first().coverImageUrl, Modifier.fillMaxSize().riseIn(), corner = 3.dp, elevation = 3.dp)
+            if (books.size > 1) Text(
+                "+${books.size - 1}",
+                Modifier.align(Alignment.BottomEnd).padding(2.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(horizontal = 5.dp),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary
+            )
         }
     }
 }
