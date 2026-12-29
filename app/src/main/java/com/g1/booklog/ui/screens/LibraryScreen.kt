@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.data.model.ReadingStatus
+import com.g1.booklog.data.model.withStatus
 import com.g1.booklog.ui.viewmodel.BookViewModel
 
 enum class SortOrder(val label: String) {
@@ -221,7 +222,7 @@ fun LibraryScreen(
                             onClick = {
                                 val count = selectedIds.size
                                 uiState.allBooks.filter { it.id in selectedIds }.forEach {
-                                    viewModel.updateBook(it.copy(status = status))
+                                    viewModel.updateBook(it.withStatus(status))
                                 }
                                 selectedIds = emptySet()
                                 showStatusPicker = false

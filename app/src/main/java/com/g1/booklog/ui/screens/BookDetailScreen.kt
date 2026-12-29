@@ -30,6 +30,7 @@ import com.g1.booklog.data.model.Highlight
 import com.g1.booklog.data.model.ReadingStatus
 import com.g1.booklog.data.model.encodeHighlights
 import com.g1.booklog.data.model.parseHighlights
+import com.g1.booklog.data.model.withStatus
 import com.g1.booklog.ui.theme.StarColor
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import java.text.SimpleDateFormat
@@ -167,18 +168,7 @@ fun BookDetailScreen(
 
             StatusSection(
                 book = book,
-                onStatusChange = { status ->
-                    val now = System.currentTimeMillis()
-                    draft = book.copy(
-                        status = status,
-                        startDate = if (status == ReadingStatus.READING && book.startDate == null) now else book.startDate,
-                        endDate = when (status) {
-                            ReadingStatus.COMPLETED -> book.endDate ?: now
-                            ReadingStatus.READING -> null
-                            else -> book.endDate
-                        }
-                    )
-                },
+                onStatusChange = { draft = book.withStatus(it) },
                 onEndDateChange = { millis ->
                     val newStatus = if (millis != null && millis <= todayEndMillis() &&
                         book.status != ReadingStatus.COMPLETED) ReadingStatus.COMPLETED

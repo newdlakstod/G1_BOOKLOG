@@ -47,3 +47,15 @@ data class Book(
     val orderIndex: Int = 0,
     val archivedYear: Int? = null
 )
+
+/**
+ * 독서 상태를 바꾸면서 날짜를 함께 맞춘다.
+ * 독서완료는 완료일이 없으면 지금으로 채우고, 독서중은 완료일을 비우고 시작일이 없으면 채운다.
+ * 이미 같은 상태면 그대로 둔다.
+ */
+fun Book.withStatus(newStatus: ReadingStatus, now: Long = System.currentTimeMillis()): Book = when {
+    newStatus == status -> this
+    newStatus == ReadingStatus.COMPLETED -> copy(status = newStatus, endDate = endDate ?: now)
+    newStatus == ReadingStatus.READING -> copy(status = newStatus, startDate = startDate ?: now, endDate = null)
+    else -> copy(status = newStatus)
+}
