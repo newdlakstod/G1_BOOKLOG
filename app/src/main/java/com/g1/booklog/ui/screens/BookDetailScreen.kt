@@ -26,40 +26,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
-import com.g1.booklog.data.model.ENTRY_SEP
 import com.g1.booklog.data.model.Highlight
 import com.g1.booklog.data.model.ReadingStatus
-import com.g1.booklog.data.model.encodeHighlights
-import com.g1.booklog.data.model.parseHighlights
 import com.g1.booklog.data.model.withStatus
 import com.g1.booklog.ui.theme.StarColor
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import java.text.SimpleDateFormat
 import java.util.*
-
-// 메모 날짜 구분자 (비인쇄 문자 — 사용자 입력 불가)
-private const val DATE_SEP  = ""
-
-private data class MemoEntry(val date: String, val content: String)
-
-private fun parseMemoEntries(raw: String): List<MemoEntry> {
-    if (raw.isBlank()) return emptyList()
-    return raw.split(ENTRY_SEP).filter { it.isNotBlank() }.map { part ->
-        val idx = part.indexOf(DATE_SEP)
-        if (idx >= 0) MemoEntry(part.substring(0, idx), part.substring(idx + 1))
-        else MemoEntry("", part)
-    }
-}
-
-private fun encodeMemos(entries: List<String>): String =
-    entries.filter { it.isNotBlank() }.joinToString(ENTRY_SEP)
-
-/** 이 화면에서 고칠 수 있는 값만 모은다. 예전 형식으로 저장된 메모와 필사도 같은 모양으로 맞춰 비교한다. */
-private fun Book.editableValues(): List<Any?> = listOf(
-    status, startDate, endDate, rating, coverImageUrl, review,
-    encodeMemos(parseMemoEntries(memo).map { it.content }),
-    encodeHighlights(parseHighlights(highlights))
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,35 +46,25 @@ fun BookDetailScreen(
 ) {
     val bookFromDb by viewModel.getBookById(bookId).collectAsState(initial = null)
 
-    // 드래프트: DB에서 처음 받아온 값으로 초기화하고, 이후 DB 변경 무시
-    var draft by remember { mutableStateOf<Book?>(null) }
-    if (draft == null && bookFromDb != null) {
-        draft = bookFromDb
-    }
+    // 편집 중인 값: DB에서 처음 받아온 값으로 초기화하고, 이후 DB 변경은 무시한다.
+    // 화면을 돌리거나 접고 펴서 화면이 새로 만들어져도 남도록 저장해 둔다.
+    var edits by rememberSaveable { mutableStateOf<DetailEdits?>(null) }
+    // 책 정보 수정 화면에 다녀오면 남겨 둔 값을 버리고 새로 읽는다
+    var wentToEdit by rememberSaveable { mutableStateOf(false) }
+    remember { if (wentToEdit) { edits = null; wentToEdit = false } }
+    if (edits == null) bookFromDb?.let { edits = DetailEdits(it) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val book = draft ?: return
-
-    // 별점/한줄평/메모는 별도 로컬 상태로 관리 (즉시 저장 X)
-    var reviewText by remember(book.id) { mutableStateOf(book.review) }
-    var memoEntries by remember(book.id) {
-        mutableStateOf(parseMemoEntries(book.memo).map { it.content }.filter { it.isNotBlank() })
-    }
-    var highlightEntries by remember(book.id) {
-        mutableStateOf(parseHighlights(book.highlights))
-    }
-
-    fun edited(): Book = (draft ?: book).copy(
-        review = reviewText,
-        memo = encodeMemos(memoEntries),
-        highlights = encodeHighlights(highlightEntries)
-    )
+    val current = edits ?: return
+    val book = current.book
+    fun edit(change: (DetailEdits) -> DetailEdits) { edits = edits?.let(change) }
+    fun edited(): Book = (edits ?: current).toBook()
 
     // 저장하지 않은 내용이 있으면 바로 나가지 않고 먼저 묻는다
     var pendingLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val hasUnsaved by remember(book.id) {
+    val hasUnsaved by remember {
         derivedStateOf { bookFromDb?.let { edited().editableValues() != it.editableValues() } ?: false }
     }
     fun leave(go: () -> Unit) { if (hasUnsaved) pendingLeave = go else go() }
@@ -141,7 +104,7 @@ fun BookDetailScreen(
         CoverPickerDialog(
             candidates = coverCandidates,
             loading = coverSearching,
-            onPick = { draft = book.copy(coverImageUrl = it); showCoverDialog = false; viewModel.clearCoverCandidates() },
+            onPick = { url -> edit { it.copy(book = it.book.copy(coverImageUrl = url)) }; showCoverDialog = false; viewModel.clearCoverCandidates() },
             onDismiss = { showCoverDialog = false; viewModel.clearCoverCandidates() }
         )
     }
@@ -163,7 +126,7 @@ fun BookDetailScreen(
             },
             startBookId = book.id,
             onCollect = { id, sentences ->
-                if (id == book.id) highlightEntries = highlightEntries.filter { it.text.isNotBlank() } + sentences
+                if (id == book.id) edit { e -> e.copy(highlights = e.highlights.filter { it.text.isNotBlank() } + sentences) }
                 viewModel.appendHighlights(id, sentences)
             },
             onClose = { capturing = false }
@@ -180,7 +143,7 @@ fun BookDetailScreen(
             CenterAlignedTopAppBar(
                 title = { Text(book.title, maxLines = 1, color = MaterialTheme.colorScheme.primary) },
                 actions = {
-                    IconButton(onClick = { leave { onEditBook(book.id) } }) {
+                    IconButton(onClick = { leave { wentToEdit = true; onEditBook(book.id) } }) {
                         Icon(Icons.Default.Edit, "책 정보 수정", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = { saveAndBack() }) {
@@ -212,30 +175,30 @@ fun BookDetailScreen(
 
             StatusSection(
                 book = book,
-                onStatusChange = { draft = book.withStatus(it) },
+                onStatusChange = { status -> edit { it.copy(book = it.book.withStatus(status)) } },
                 onEndDateChange = { millis ->
                     val newStatus = if (millis != null && millis <= todayEndMillis() &&
                         book.status != ReadingStatus.COMPLETED) ReadingStatus.COMPLETED
                     else book.status
-                    draft = book.copy(endDate = millis, status = newStatus)
+                    edit { it.copy(book = it.book.copy(endDate = millis, status = newStatus)) }
                 }
             )
 
             RatingReviewSection(
                 book = book,
-                reviewText = reviewText,
-                onReviewTextChange = { reviewText = it },
-                onRatingChange = { draft = book.copy(rating = it) }
+                reviewText = current.review,
+                onReviewTextChange = { text -> edit { it.copy(review = text) } },
+                onRatingChange = { rating -> edit { it.copy(book = it.book.copy(rating = rating)) } }
             )
 
             MemoSection(
-                entries = memoEntries,
-                onEntriesChange = { memoEntries = it }
+                entries = current.memos,
+                onEntriesChange = { memos -> edit { it.copy(memos = memos) } }
             )
 
             HighlightSection(
-                entries = highlightEntries,
-                onEntriesChange = { highlightEntries = it },
+                entries = current.highlights,
+                onEntriesChange = { highlights -> edit { it.copy(highlights = highlights) } },
                 onCapture = { capturing = true }
             )
 

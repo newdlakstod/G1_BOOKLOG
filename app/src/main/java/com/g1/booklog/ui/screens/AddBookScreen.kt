@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +27,7 @@ import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.data.model.BookGenre
 import com.g1.booklog.data.model.ReadingStatus
+import kotlinx.coroutines.launch
 import com.g1.booklog.ui.viewmodel.BookViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,6 +58,7 @@ fun EditBookScreen(
     onNavigateBack: () -> Unit
 ) {
     val book by viewModel.getBookById(bookId).collectAsState(initial = null)
+    val scope = rememberCoroutineScope()
 
     if (book != null) {
         BookFormScreen(
@@ -64,8 +67,8 @@ fun EditBookScreen(
             viewModel = viewModel,
             onNavigateBack = onNavigateBack,
             onSave = { updatedBook ->
-                viewModel.updateBook(updatedBook)
-                onNavigateBack()
+                // 상세 화면이 옛 내용을 읽지 않도록 저장이 끝난 뒤에 돌아간다
+                scope.launch { viewModel.updateBook(updatedBook).join(); onNavigateBack() }
             }
         )
     }
@@ -81,15 +84,15 @@ fun BookFormScreen(
     onSave: (Book) -> Unit,
     onNaverSearch: (() -> Unit)? = null
 ) {
-    var bookTitle by remember { mutableStateOf(initialBook?.title ?: "") }
-    var author by remember { mutableStateOf(initialBook?.author ?: "") }
-    var publisher by remember { mutableStateOf(initialBook?.publisher ?: "") }
-    var totalPages by remember { mutableStateOf(initialBook?.totalPages?.toString() ?: "") }
-    var publishYear by remember { mutableStateOf(initialBook?.publishYear ?.toString() ?: "") }
-    var selectedGenre by remember { mutableStateOf(initialBook?.genre ?: BookGenre.OTHER) }
-    var selectedStatus by remember { mutableStateOf(initialBook?.status ?: ReadingStatus.WANT_TO_READ) }
-    var isbn by remember { mutableStateOf(initialBook?.isbn ?: "") }
-    var coverImageUrl by remember { mutableStateOf(initialBook?.coverImageUrl ?: "") }
+    var bookTitle by rememberSaveable { mutableStateOf(initialBook?.title ?: "") }
+    var author by rememberSaveable { mutableStateOf(initialBook?.author ?: "") }
+    var publisher by rememberSaveable { mutableStateOf(initialBook?.publisher ?: "") }
+    var totalPages by rememberSaveable { mutableStateOf(initialBook?.totalPages?.toString() ?: "") }
+    var publishYear by rememberSaveable { mutableStateOf(initialBook?.publishYear ?.toString() ?: "") }
+    var selectedGenre by rememberSaveable { mutableStateOf(initialBook?.genre ?: BookGenre.OTHER) }
+    var selectedStatus by rememberSaveable { mutableStateOf(initialBook?.status ?: ReadingStatus.WANT_TO_READ) }
+    var isbn by rememberSaveable { mutableStateOf(initialBook?.isbn ?: "") }
+    var coverImageUrl by rememberSaveable { mutableStateOf(initialBook?.coverImageUrl ?: "") }
 
     var titleError by remember { mutableStateOf(false) }
     var authorError by remember { mutableStateOf(false) }

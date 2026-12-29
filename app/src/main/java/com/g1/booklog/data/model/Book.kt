@@ -2,6 +2,7 @@ package com.g1.booklog.data.model
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.io.Serializable
 
 enum class ReadingStatus(val label: String) {
     WANT_TO_READ("독서예정"),
@@ -46,7 +47,7 @@ data class Book(
     val updatedAt: Long = System.currentTimeMillis(),
     val orderIndex: Int = 0,
     val archivedYear: Int? = null
-)
+) : Serializable
 
 /**
  * 독서 상태를 바꾸면서 날짜를 함께 맞춘다.
