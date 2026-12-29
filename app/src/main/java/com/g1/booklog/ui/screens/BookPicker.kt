@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -132,12 +133,15 @@ internal fun PageField(
     onValueChange: (String) -> Unit,
     style: TextStyle,
     modifier: Modifier = Modifier,
-    placeholder: String = "쪽수"
+    placeholder: String = "쪽수",
+    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+    background: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+    hintAlpha: Float = 0.45f
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     Row(
-        modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier.clip(RoundedCornerShape(8.dp)).background(background)
+            .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BasicTextField(
@@ -150,7 +154,7 @@ internal fun PageField(
             modifier = Modifier.widthIn(min = 36.dp).width(IntrinsicSize.Min).semantics { contentDescription = "쪽수" },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterEnd) {
-                    if (value.isEmpty()) Text(placeholder, style = style, color = ink.copy(alpha = 0.45f), maxLines = 1, softWrap = false)
+                    if (value.isEmpty()) Text(placeholder, style = style, color = ink.copy(alpha = hintAlpha), maxLines = 1, softWrap = false)
                     inner()
                 }
             }

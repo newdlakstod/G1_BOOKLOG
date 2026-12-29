@@ -586,30 +586,31 @@ private fun HighlightEntryCard(
                 .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Column(Modifier.weight(1f)) {
-                BasicTextField(
-                    value = content,
-                    onValueChange = { onChange(entry.copy(text = it)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = textColor,
-                        lineHeight = 22.sp
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    decorationBox = { inner ->
-                        if (content.isEmpty()) {
-                            Text("기억하고 싶은 구절을 입력하세요", style = MaterialTheme.typography.bodyMedium, color = hintColor)
-                        }
-                        inner()
+            BasicTextField(
+                value = content,
+                onValueChange = { onChange(entry.copy(text = it)) },
+                modifier = Modifier.weight(1f),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = textColor,
+                    lineHeight = 22.sp
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                decorationBox = { inner ->
+                    if (content.isEmpty()) {
+                        Text("기억하고 싶은 구절을 입력하세요", style = MaterialTheme.typography.bodyMedium, color = hintColor)
                     }
-                )
-                Spacer(Modifier.height(8.dp))
-                PageField(
-                    value = entry.page?.toString().orEmpty(),
-                    onValueChange = { onChange(entry.copy(page = it.toIntOrNull())) },
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
+                    inner()
+                }
+            )
+            // 글 오른쪽에 두어 한 줄짜리 필사가 두 줄로 늘어나지 않게 한다
+            PageField(
+                value = entry.page?.toString().orEmpty(),
+                onValueChange = { onChange(entry.copy(page = it.toIntOrNull())) },
+                style = MaterialTheme.typography.labelMedium,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                background = Color.Transparent,
+                hintAlpha = 0.3f
+            )
             IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
                 Icon(
                     Icons.Default.Close, "삭제",
