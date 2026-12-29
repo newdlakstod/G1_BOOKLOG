@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -50,6 +51,16 @@ private fun parseMemoEntries(raw: String): List<MemoEntry> {
     }
 }
 
+private fun encodeMemos(entries: List<String>): String =
+    entries.filter { it.isNotBlank() }.joinToString(ENTRY_SEP)
+
+/** 이 화면에서 고칠 수 있는 값만 모은다. 예전 형식으로 저장된 메모와 필사도 같은 모양으로 맞춰 비교한다. */
+private fun Book.editableValues(): List<Any?> = listOf(
+    status, startDate, endDate, rating, coverImageUrl, review,
+    encodeMemos(parseMemoEntries(memo).map { it.content }),
+    encodeHighlights(parseHighlights(highlights))
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookDetailScreen(
@@ -82,14 +93,44 @@ fun BookDetailScreen(
         mutableStateOf(parseHighlights(book.highlights))
     }
 
+    fun edited(): Book = (draft ?: book).copy(
+        review = reviewText,
+        memo = encodeMemos(memoEntries),
+        highlights = encodeHighlights(highlightEntries)
+    )
+
+    // 저장하지 않은 내용이 있으면 바로 나가지 않고 먼저 묻는다
+    var pendingLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val hasUnsaved by remember(book.id) {
+        derivedStateOf { bookFromDb?.let { edited().editableValues() != it.editableValues() } ?: false }
+    }
+    fun leave(go: () -> Unit) { if (hasUnsaved) pendingLeave = go else go() }
+
     fun saveAndBack() {
-        val encodedMemo = memoEntries.filter { it.isNotBlank() }.joinToString(ENTRY_SEP)
-        val encodedHighlights = encodeHighlights(highlightEntries)
-        viewModel.updateBook(book.copy(review = reviewText, memo = encodedMemo, highlights = encodedHighlights))
         scope.launch {
+            viewModel.updateBook(edited()).join()
             snackbarHostState.showSnackbar("저장됐습니다")
-            onNavigateBack()
+            // 알림이 떠 있는 동안 더 쓴 내용이 있으면 다시 묻는다
+            leave(onNavigateBack)
         }
+    }
+
+    pendingLeave?.let { go ->
+        AlertDialog(
+            onDismissRequest = { pendingLeave = null },
+            title = { Text("저장하지 않은 내용이 있어요") },
+            text = { Text("저장하지 않고 나가면 고친 내용이 사라져요.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingLeave = null
+                    // 다음 화면이 옛 내용을 읽지 않도록 저장이 끝난 뒤에 옮긴다
+                    scope.launch { viewModel.updateBook(edited()).join(); go() }
+                }) { Text("저장") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLeave = null; go() }) { Text("저장 안 함") }
+            }
+        )
     }
 
     // 표지 검색 다이얼로그 (표지 없을 때 상세에서 붙이기)
@@ -130,13 +171,16 @@ fun BookDetailScreen(
         return
     }
 
+    // 촬영 화면이 떠 있을 때는 위에서 돌아가므로 그 화면의 뒤로 가기를 가로채지 않는다
+    BackHandler(enabled = hasUnsaved) { leave(onNavigateBack) }
+
     Scaffold(
         snackbarHost = { BookLogSnackbarHost(snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(book.title, maxLines = 1, color = MaterialTheme.colorScheme.primary) },
                 actions = {
-                    IconButton(onClick = { onEditBook(book.id) }) {
+                    IconButton(onClick = { leave { onEditBook(book.id) } }) {
                         Icon(Icons.Default.Edit, "책 정보 수정", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = { saveAndBack() }) {
