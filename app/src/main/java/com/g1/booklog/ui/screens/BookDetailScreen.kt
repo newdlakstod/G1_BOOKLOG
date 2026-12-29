@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,14 +25,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
+import com.g1.booklog.data.model.ENTRY_SEP
 import com.g1.booklog.data.model.ReadingStatus
 import com.g1.booklog.ui.theme.StarColor
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import java.text.SimpleDateFormat
 import java.util.*
 
-// 메모 항목 구분자 (비인쇄 문자 — 사용자 입력 불가)
-private const val ENTRY_SEP = ""
+// 메모 날짜 구분자 (비인쇄 문자 — 사용자 입력 불가)
 private const val DATE_SEP  = ""
 
 private data class MemoEntry(val date: String, val content: String)
@@ -98,6 +99,20 @@ fun BookDetailScreen(
         )
     }
 
+    // 사진에서 밑줄로 모으기. 상세의 편집 중인 값을 잃지 않도록 화면 이동 없이 위에 띄운다.
+    val scrollState = rememberScrollState()
+    var capturing by rememberSaveable { mutableStateOf(false) }
+    if (capturing) {
+        UnderlineCaptureScreen(
+            onCollect = { sentences ->
+                highlightEntries = highlightEntries.filter { it.isNotBlank() } + sentences
+                viewModel.appendHighlights(book.id, sentences)
+            },
+            onClose = { capturing = false }
+        )
+        return
+    }
+
     Scaffold(
         snackbarHost = { BookLogSnackbarHost(snackbarHostState) },
         topBar = {
@@ -124,7 +139,7 @@ fun BookDetailScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             BookHeader(
                 book = book,
@@ -170,7 +185,8 @@ fun BookDetailScreen(
 
             HighlightSection(
                 entries = highlightEntries,
-                onEntriesChange = { highlightEntries = it }
+                onEntriesChange = { highlightEntries = it },
+                onCapture = { capturing = true }
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -488,7 +504,8 @@ private fun MemoSection(
 @Composable
 private fun HighlightSection(
     entries: List<String>,
-    onEntriesChange: (List<String>) -> Unit
+    onEntriesChange: (List<String>) -> Unit,
+    onCapture: () -> Unit
 ) {
     Column(modifier = Modifier.padding(16.dp)) {
         Row(
@@ -497,19 +514,24 @@ private fun HighlightSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("필사", style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = { onEntriesChange(entries + "") }) {
-                Icon(Icons.Default.Add, "필사 추가", modifier = Modifier.size(20.dp))
+            Row {
+                IconButton(onClick = onCapture) {
+                    Icon(Icons.Default.PhotoCamera, "사진에 밑줄 그어 추가", modifier = Modifier.size(20.dp))
+                }
+                IconButton(onClick = { onEntriesChange(entries + "") }) {
+                    Icon(Icons.Default.Add, "필사 추가", modifier = Modifier.size(20.dp))
+                }
             }
         }
 
         if (entries.isEmpty()) {
             TextButton(
-                onClick = { onEntriesChange(listOf("")) },
+                onClick = onCapture,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.PhotoCamera, null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("기억하고 싶은 구절을 남겨보세요")
+                Text("책을 찍고 밑줄을 그어 남겨보세요")
             }
         } else {
             entries.forEachIndexed { index, content ->

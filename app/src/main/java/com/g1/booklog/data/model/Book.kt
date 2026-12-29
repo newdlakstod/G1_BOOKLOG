@@ -22,6 +22,9 @@ enum class BookGenre(val label: String) {
     OTHER("기타")
 }
 
+/** 메모와 필사 항목을 한 문자열에 담을 때의 구분자 (비인쇄 문자, 사용자 입력 불가) */
+const val ENTRY_SEP = "\u0001"
+
 @Entity(tableName = "books")
 data class Book(
     @PrimaryKey(autoGenerate = true)

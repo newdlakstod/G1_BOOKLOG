@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
+import com.g1.booklog.data.model.ENTRY_SEP
 import com.g1.booklog.data.model.ReadingStatus
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import java.text.SimpleDateFormat
@@ -239,7 +240,7 @@ private fun NoteCard(book: Book, onClick: () -> Unit) {
                 }
 
                 // 필사 개수
-                val highlightCount = book.highlights.split("").count { it.isNotBlank() }
+                val highlightCount = book.highlights.split(ENTRY_SEP).count { it.isNotBlank() }
                 if (highlightCount > 0) {
                     Text(
                         text = "필사 ${highlightCount}개",
