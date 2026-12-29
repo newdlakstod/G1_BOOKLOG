@@ -636,7 +636,7 @@ private fun HighlightEntryCard(
                 modifier = Modifier.weight(1f),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                     color = textColor,
-                    lineHeight = 22.sp
+                    lineHeight = 24.sp
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 decorationBox = { inner ->
@@ -651,7 +651,7 @@ private fun HighlightEntryCard(
                 value = entry.page?.toString().orEmpty(),
                 onValueChange = { onChange(entry.copy(page = it.toIntOrNull())) },
                 style = MaterialTheme.typography.labelMedium,
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                 background = Color.Transparent,
                 hintAlpha = 0.3f
             )
@@ -689,7 +689,7 @@ private fun MemoEntryCard(
             modifier = Modifier.weight(1f),
             textStyle = MaterialTheme.typography.bodyMedium.copy(
                 color = textColor,
-                lineHeight = 22.sp
+                lineHeight = 24.sp
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorationBox = { inner ->

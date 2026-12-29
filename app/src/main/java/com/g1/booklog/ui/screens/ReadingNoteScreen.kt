@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
@@ -240,7 +241,7 @@ private fun NoteCard(book: Book, onClick: () -> Unit) {
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        lineHeight = 18.sp
+                        lineHeight = 20.sp
                     )
                 }
 
@@ -251,7 +252,7 @@ private fun NoteCard(book: Book, onClick: () -> Unit) {
                         text = "필사 ${highlightCount}개",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary,
-                        fontSize = 10.sp
+                        fontSize = TextSize.Caption
                     )
                 }
 
@@ -266,7 +267,7 @@ private fun NoteCard(book: Book, onClick: () -> Unit) {
                     text = dateLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
-                    fontSize = 10.sp
+                    fontSize = TextSize.Caption
                 )
             }
         }

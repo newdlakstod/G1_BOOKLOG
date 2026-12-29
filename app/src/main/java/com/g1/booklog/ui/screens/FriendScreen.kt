@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -210,7 +211,7 @@ private fun FriendGridItem(
         Text(
             text = friend.visibleName(),
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 11.sp,
+            fontSize = TextSize.Caption,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
