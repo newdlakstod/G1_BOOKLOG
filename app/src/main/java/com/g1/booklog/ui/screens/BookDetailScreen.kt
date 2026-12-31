@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.shape.CircleShape
 import kotlinx.coroutines.delay
 import com.g1.booklog.ui.theme.HeroTint
@@ -65,7 +66,7 @@ fun BookDetailScreen(
     remember { if (wentToEdit) { edits = null; wentToEdit = false } }
     if (edits == null) bookFromDb?.let { edits = DetailEdits(it) }
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    val notices = remember { NoticeState() }
     val scope = rememberCoroutineScope()
 
     val current = edits ?: return
@@ -80,11 +81,13 @@ fun BookDetailScreen(
     }
     fun leave(go: () -> Unit) { if (hasUnsaved) pendingLeave = go else go() }
 
+    var saving by remember { mutableStateOf<Job?>(null) }
     fun saveAndBack() {
-        scope.launch {
+        // 알림이 떠 있을 때 다시 눌러도 두 번 나가지 않게 한다
+        saving?.cancel()
+        saving = scope.launch {
             viewModel.updateBook(edited()).join()
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar("저장됐습니다")
+            notices.show("저장했어요", edited(), millis = 1500)
             // 알림이 떠 있는 동안 더 쓴 내용이 있으면 다시 묻는다
             leave(onNavigateBack)
         }
@@ -156,7 +159,7 @@ fun BookDetailScreen(
     LaunchedEffect(book.status) {
         val finished = book.status == ReadingStatus.COMPLETED && lastStatus != ReadingStatus.COMPLETED
         lastStatus = book.status
-        if (finished) { cheers++; snackbarHostState.showSnackbar("완독을 축하해요") }
+        if (finished) { cheers++; notices.show("완독을 축하해요", book) }
     }
     val entrance = rememberEntrance()
 
@@ -164,7 +167,6 @@ fun BookDetailScreen(
     Box(Modifier.background(Brush.verticalGradient(0f to page, 0.12f to HeroTint, 0.42f to page))) {
     Scaffold(
         containerColor = Color.Transparent,
-        snackbarHost = { BookLogSnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {},
@@ -244,6 +246,7 @@ fun BookDetailScreen(
     }
     var origin by remember { mutableStateOf(Offset.Zero) }
     PaperBurst(cheers, { burstAt - origin }, Modifier.onGloballyPositioned { origin = it.positionInRoot() })
+    NoticePill(notices, Modifier.align(Alignment.TopCenter))
     }
 }
 

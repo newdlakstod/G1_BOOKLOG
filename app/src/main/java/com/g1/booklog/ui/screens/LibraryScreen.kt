@@ -89,7 +89,7 @@ fun LibraryScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showStatusPicker by remember { mutableStateOf(false) }
 
-    val snackbarHostState = remember { SnackbarHostState() }
+    val notices = remember { NoticeState() }
     val scope = rememberCoroutineScope()
 
     val gridState = rememberLazyGridState()
@@ -170,7 +170,7 @@ fun LibraryScreen(
                     uiState.allBooks.filter { it.id in selectedIds }.forEach { viewModel.deleteBook(it) }
                     selectedIds = emptySet()
                     showDeleteConfirm = false
-                    scope.launch { snackbarHostState.showSnackbar("${count}권이 삭제됐습니다") }
+                    scope.launch { notices.show("${count}권을 삭제했어요") }
                 }) { Text("삭제", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
@@ -194,7 +194,7 @@ fun LibraryScreen(
                                 }
                                 selectedIds = emptySet()
                                 showStatusPicker = false
-                                scope.launch { snackbarHostState.showSnackbar("${count}권의 상태가 변경됐습니다") }
+                                scope.launch { notices.show("${count}권의 상태를 바꿨어요") }
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -212,6 +212,7 @@ fun LibraryScreen(
         )
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             if (isSelectionMode) {
@@ -364,7 +365,6 @@ fun LibraryScreen(
                 }
             }
         },
-        snackbarHost = { BookLogSnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Column(
@@ -517,5 +517,7 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+    NoticePill(notices, Modifier.align(Alignment.TopCenter))
     }
 }
