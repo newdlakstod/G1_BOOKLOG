@@ -11,14 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Person
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.g1.booklog.data.repository.FriendInfo
 import com.g1.booklog.data.repository.FriendRequest
-import com.g1.booklog.ui.theme.ThinFriendsIcon
 import com.g1.booklog.ui.viewmodel.AuthViewModel
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import com.g1.booklog.ui.viewmodel.FriendViewModel
@@ -158,7 +150,7 @@ fun ProfileScreen(
                 title = { Text("프로필") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, "뒤로")
+                        Icon(BookIcons.Back, "뒤로")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -209,7 +201,7 @@ fun ProfileScreen(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            Icons.Default.Person, null,
+                                            BookIcons.Person, null,
                                             modifier = Modifier.size(36.dp),
                                             tint = MaterialTheme.colorScheme.primary
                                         )
@@ -222,7 +214,7 @@ fun ProfileScreen(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
                             ) {
-                                Icon(Icons.Default.CameraAlt, "사진 변경", modifier = Modifier.size(14.dp))
+                                Icon(BookIcons.Camera, "사진 변경", modifier = Modifier.size(14.dp))
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -238,7 +230,7 @@ fun ProfileScreen(
                             )
                         }
                         IconButton(onClick = { showNicknameDialog = true }) {
-                            Icon(Icons.Default.Edit, "별명 수정", tint = MaterialTheme.colorScheme.primary)
+                            Icon(BookIcons.Edit, "별명 수정", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -277,7 +269,7 @@ fun ProfileScreen(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(Icons.Default.CloudUpload, null, modifier = Modifier.size(18.dp))
+                        Icon(BookIcons.CloudUp, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("업로드")
                     }
@@ -286,7 +278,7 @@ fun ProfileScreen(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(Icons.Default.CloudDownload, null, modifier = Modifier.size(18.dp))
+                        Icon(BookIcons.CloudDown, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("다운로드")
                     }
@@ -350,7 +342,7 @@ private fun FriendSectionCard(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Icon(
-                        ThinFriendsIcon, null,
+                        BookIcons.Friends, null,
                         modifier = Modifier.size(18.dp),
                         tint = if (selectedTab == 0) MaterialTheme.colorScheme.primary
                                else MaterialTheme.colorScheme.onSurfaceVariant
@@ -383,7 +375,7 @@ private fun FriendSectionCard(
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
-                        Icons.Default.Add, "친구 추가",
+                        BookIcons.Add, "친구 추가",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )

@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.components.BookCoverPlaceholder
 import com.g1.booklog.ui.theme.fieldColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,11 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Search
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -135,7 +132,7 @@ fun BookFormScreen(
                 title = { Text(title) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, "뒤로")
+                        Icon(BookIcons.Back, "뒤로")
                     }
                 },
                 actions = {
@@ -170,7 +167,7 @@ fun BookFormScreen(
                             )
                         }
                     }) {
-                        Icon(Icons.Default.Check, "저장")
+                        Icon(BookIcons.Check, "저장")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -197,7 +194,7 @@ fun BookFormScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp))
+                    Icon(BookIcons.Search, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("책 검색하기")
                 }
@@ -228,7 +225,7 @@ fun BookFormScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(Icons.Default.Image, null, modifier = Modifier.size(18.dp))
+                        Icon(BookIcons.Photo, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("표지 검색")
                     }

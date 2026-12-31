@@ -1,14 +1,13 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.components.*
 import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.*
@@ -86,21 +85,7 @@ fun CalendarScreen(viewModel: BookViewModel) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (book.coverImageUrl.isNotEmpty()) {
-                                AsyncImage(
-                                    model = book.coverImageUrl,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(32.dp, 46.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                BookCoverPlaceholder(
-                                    title = book.title,
-                                    modifier = Modifier.size(32.dp, 46.dp)
-                                )
-                            }
+                            BookCover(book, Modifier.width(34.dp).aspectRatio(COVER_RATIO), elevation = 2.dp)
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     book.title,
@@ -162,7 +147,7 @@ fun CalendarScreen(viewModel: BookViewModel) {
                     if (displayMonth == 0) { displayMonth = 11; displayYear-- }
                     else displayMonth--
                 }) {
-                    Icon(Icons.Default.KeyboardArrowLeft, "이전 달")
+                    Icon(BookIcons.Left, "이전 달", tint = MaterialTheme.colorScheme.primary)
                 }
                 Text(
                     text = "${displayYear}년 ${displayMonth + 1}월",
@@ -173,7 +158,7 @@ fun CalendarScreen(viewModel: BookViewModel) {
                     if (displayMonth == 11) { displayMonth = 0; displayYear++ }
                     else displayMonth++
                 }) {
-                    Icon(Icons.Default.KeyboardArrowRight, "다음 달")
+                    Icon(BookIcons.Right, "다음 달", tint = MaterialTheme.colorScheme.primary)
                 }
             }
 
@@ -285,26 +270,12 @@ private fun DayCell(
                 // 책 표지
                 if (books.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(RoundedCornerShape(3.dp))
-                    ) {
-                        val book = books.first()
-                        if (book.coverImageUrl.isNotEmpty()) {
-                            AsyncImage(
-                                model = book.coverImageUrl,
-                                contentDescription = book.title,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            BookCoverPlaceholder(
-                                title = book.title,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        BookCover(
+                            books.first(),
+                            Modifier.padding(bottom = 2.dp).aspectRatio(COVER_RATIO, matchHeightConstraintsFirst = true),
+                            elevation = 3.dp
+                        )
                         // 같은 날 2권 이상이면 뱃지 표시
                         if (books.size > 1) {
                             Box(

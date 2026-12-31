@@ -9,10 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Search
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -80,7 +77,7 @@ internal fun BookPickerSheet(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text("제목이나 지은이") },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
+                leadingIcon = { Icon(BookIcons.Search, null) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
@@ -103,7 +100,7 @@ internal fun BookPickerSheet(
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
-                        if (book.id == chosen) Icon(Icons.Default.Check, "고른 책", tint = MaterialTheme.colorScheme.primary)
+                        if (book.id == chosen) Icon(BookIcons.Check, "고른 책", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
                 val title = query.trim()
@@ -113,7 +110,7 @@ internal fun BookPickerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(BookIcons.Add, null, tint = MaterialTheme.colorScheme.primary)
                         Text("'$title' 책 새로 넣기", color = MaterialTheme.colorScheme.primary)
                     }
                 } else if (shown.isEmpty()) item {

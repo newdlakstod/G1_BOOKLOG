@@ -31,10 +31,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.PhotoLibrary
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -211,7 +208,7 @@ internal fun BookCamera(
                 Modifier.width(72.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onGallery).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(Icons.Default.PhotoLibrary, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                Icon(BookIcons.Photo, null, tint = Color.White, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.height(4.dp))
                 Text("갤러리", color = Color.White, style = MaterialTheme.typography.labelMedium)
             }
@@ -239,7 +236,7 @@ internal fun BookCamera(
             Box(Modifier.width(72.dp), contentAlignment = Alignment.Center) {
                 if (hasTorch) IconButton(onClick = { torch = !torch; controller.enableTorch(torch) }) {
                     Icon(
-                        if (torch) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                        if (torch) BookIcons.Flash else BookIcons.FlashOff,
                         if (torch) "조명 끄기" else "조명 켜기",
                         tint = Color.White
                     )

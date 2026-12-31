@@ -1,5 +1,7 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.StarColor
+import com.g1.booklog.ui.components.*
 import androidx.compose.foundation.BorderStroke
 import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,8 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,7 +63,7 @@ fun FriendLibraryScreen(
                 title = { Text("${friend?.visibleName() ?: ""}의 서재") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, "뒤로")
+                        Icon(BookIcons.Back, "뒤로")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -192,7 +193,7 @@ private fun ReadingComparisonCard(
                             FriendAvatar(name = myName, photoUrl = myPhotoUrl, size = 44.dp)
                         }
                         if (myWinning) {
-                            Text("👑", fontSize = TextSize.Small, modifier = Modifier.align(Alignment.TopCenter))
+                            Icon(BookIcons.Crown, "더 많이 읽음", tint = StarColor, modifier = Modifier.align(Alignment.TopCenter).size(18.dp))
                         }
                     }
                     Text(
@@ -230,7 +231,7 @@ private fun ReadingComparisonCard(
                             FriendAvatar(name = friendName, photoUrl = friendPhotoUrl, size = 44.dp)
                         }
                         if (friendWinning) {
-                            Text("👑", fontSize = TextSize.Small, modifier = Modifier.align(Alignment.TopCenter))
+                            Icon(BookIcons.Crown, "더 많이 읽음", tint = StarColor, modifier = Modifier.align(Alignment.TopCenter).size(18.dp))
                         }
                     }
                     Text(
@@ -310,25 +311,7 @@ private fun ReadingComparisonCard(
 @Composable
 private fun FriendBookCard(book: Book) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (book.coverImageUrl.isNotEmpty()) {
-            AsyncImage(
-                model = book.coverImageUrl,
-                contentDescription = book.title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.7f)
-                    .clip(RoundedCornerShape(8.dp)),
-                contentScale = ContentScale.Crop
-            )
-        } else {
-            BookCoverPlaceholder(
-                title = book.title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.7f)
-                    .clip(RoundedCornerShape(8.dp))
-            )
-        }
+        BookCover(book, Modifier.fillMaxWidth().aspectRatio(COVER_RATIO))
         Spacer(Modifier.height(6.dp))
         Text(
             text = book.title,

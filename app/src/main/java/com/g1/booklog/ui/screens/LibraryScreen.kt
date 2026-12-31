@@ -1,5 +1,10 @@
 package com.g1.booklog.ui.screens
 
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.g1.booklog.ui.components.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -12,23 +17,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
@@ -77,11 +73,11 @@ fun LibraryScreen(
     val uiState by viewModel.uiState.collectAsState()
     val tabs = listOf("전체", "독서예정", "독서중", "독서완료")
 
-    var selectedTab by remember { mutableStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     val isSelectionMode = selectedIds.isNotEmpty()
 
-    var sortOrder by remember { mutableStateOf(SortOrder.ADDED) }
+    var sortOrder by rememberSaveable { mutableStateOf(SortOrder.ADDED) }
     var showSortMenu by remember { mutableStateOf(false) }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -91,26 +87,19 @@ fun LibraryScreen(
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showStatusPicker by remember { mutableStateOf(false) }
-    var pendingTabChange by remember { mutableStateOf<Int?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    // Pager for swipe-to-change-tab
-    val pagerState = rememberPagerState(pageCount = { tabs.size })
-
-    LaunchedEffect(selectedTab) {
-        if (pagerState.currentPage != selectedTab) pagerState.animateScrollToPage(selectedTab)
-    }
-    LaunchedEffect(pagerState.settledPage) {
-        if (selectedTab != pagerState.settledPage) {
-            if (isSelectionMode) {
-                pendingTabChange = pagerState.settledPage
-                pagerState.scrollToPage(selectedTab)
-            } else {
-                selectedTab = pagerState.settledPage
-            }
-        }
+    val gridState = rememberLazyGridState()
+    val entrance = rememberEntrance()
+    // 옆으로 밀면 탭이 바뀐다. 미는 동안 목록이 손가락을 조금 따라온다
+    val pull = remember { Animatable(0f) }
+    fun selectTab(tab: Int) {
+        if (tab == selectedTab || tab !in tabs.indices) return
+        entrance.restart()
+        selectedTab = tab
+        scope.launch { gridState.scrollToItem(0) }
     }
 
     // Mutable list for drag reorder
@@ -148,7 +137,7 @@ fun LibraryScreen(
                 book.publisher.lowercase().contains(q)
     }
 
-    // Filtered + sorted books for normal pager view
+    // 지금 탭에 보일 책
     fun booksForPage(page: Int): List<Book> {
         val filtered = when (page) {
             1 -> uiState.allBooks.filter { it.status == ReadingStatus.WANT_TO_READ }
@@ -185,24 +174,6 @@ fun LibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) { Text("취소") }
-            }
-        )
-    }
-
-    pendingTabChange?.let { targetTab ->
-        AlertDialog(
-            onDismissRequest = { pendingTabChange = null },
-            text = { Text("탭을 이동하면 선택이 해제됩니다.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    selectedIds = emptySet()
-                    selectedTab = targetTab
-                    scope.launch { pagerState.scrollToPage(targetTab) }
-                    pendingTabChange = null
-                }) { Text("이동") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingTabChange = null }) { Text("취소") }
             }
         )
     }
@@ -284,13 +255,13 @@ fun LibraryScreen(
                             searchQuery = ""
                             focusManager.clearFocus()
                         }) {
-                            Icon(Icons.Default.Close, "검색 닫기")
+                            Icon(BookIcons.Close, "검색 닫기")
                         }
                     },
                     actions = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, "입력 지우기", modifier = Modifier.size(18.dp))
+                                Icon(BookIcons.Close, "입력 지우기", modifier = Modifier.size(18.dp))
                             }
                         }
                     },
@@ -310,11 +281,11 @@ fun LibraryScreen(
                     },
                     actions = {
                         IconButton(onClick = { isSearchActive = true }) {
-                            Icon(Icons.Default.Search, "검색", tint = MaterialTheme.colorScheme.primary)
+                            Icon(BookIcons.Search, "검색", tint = MaterialTheme.colorScheme.primary)
                         }
                         Box {
                             IconButton(onClick = { showSortMenu = true }) {
-                                Icon(Icons.Default.Sort, "정렬", tint = MaterialTheme.colorScheme.primary)
+                                Icon(BookIcons.Sort, "정렬", tint = MaterialTheme.colorScheme.primary)
                             }
                             DropdownMenu(
                                 expanded = showSortMenu,
@@ -329,7 +300,7 @@ fun LibraryScreen(
                                             ) {
                                                 if (sortOrder == order) {
                                                     Icon(
-                                                        Icons.Default.Check, null,
+                                                        BookIcons.Check, null,
                                                         modifier = Modifier.size(14.dp),
                                                         tint = MaterialTheme.colorScheme.primary
                                                     )
@@ -341,6 +312,7 @@ fun LibraryScreen(
                                         },
                                         onClick = {
                                             sortOrder = order
+                                            scope.launch { gridState.scrollToItem(0) }
                                             showSortMenu = false
                                         }
                                     )
@@ -362,7 +334,7 @@ fun LibraryScreen(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    Icon(Icons.Default.Add, "책 추가")
+                    Icon(BookIcons.Add, "책 추가")
                 }
             }
         },
@@ -401,19 +373,7 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.background,
-                contentColor = MaterialTheme.colorScheme.primary
-            ) {
-                tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = { Text(title, style = MaterialTheme.typography.labelMedium) }
-                    )
-                }
-            }
+            PillTabs(tabs, selectedTab, ::selectTab, Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
 
             if (isSelectionMode) {
                 // Edit mode: grid with drag handles
@@ -429,7 +389,7 @@ fun LibraryScreen(
                     LazyVerticalGrid(
                         state = lazyGridState,
                         columns = GridCells.Adaptive(100.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier.fillMaxSize()
@@ -489,7 +449,7 @@ fun LibraryScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            Icons.Default.DragHandle, null,
+                                            BookIcons.Drag, null,
                                             tint = Color.White,
                                             modifier = Modifier.size(13.dp)
                                         )
@@ -501,37 +461,56 @@ fun LibraryScreen(
                     }
                 }
             } else {
-                // Normal mode: HorizontalPager with grid per tab
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize()
-                ) { page ->
-                    val pageBooks = booksForPage(page)
-                    if (pageBooks.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (searchQuery.isNotBlank()) "\"$searchQuery\" 검색 결과가 없습니다"
-                                else "등록된 책이 없습니다",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                // 책마다 자리를 기억해, 탭이나 정렬을 바꾸면 남은 책이 새 자리로 미끄러진다
+                val pageBooks = booksForPage(selectedTab)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(selectedTab) {
+                            var moved = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { moved = 0f },
+                                onDragCancel = { scope.launch { pull.animateTo(0f) } },
+                                onDragEnd = {
+                                    scope.launch { pull.animateTo(0f) }
+                                    if (moved < -56.dp.toPx()) selectTab(selectedTab + 1)
+                                    else if (moved > 56.dp.toPx()) selectTab(selectedTab - 1)
+                                }
+                            ) { change, amount ->
+                                change.consume()
+                                moved += amount
+                                scope.launch { pull.snapTo(moved * 0.3f) }
+                            }
                         }
+                        .graphicsLayer { translationX = pull.value },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (pageBooks.isEmpty()) {
+                        Text(
+                            if (searchQuery.isNotBlank()) "\"$searchQuery\" 검색 결과가 없습니다"
+                            else "등록된 책이 없습니다",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     } else {
                         LazyVerticalGrid(
+                            state = gridState,
                             columns = GridCells.Adaptive(100.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(pageBooks, key = { it.id }) { book ->
-                                BookGridItem(
-                                    book = book,
-                                    showStatus = page == 0,
-                                    isSelected = false,
-                                    onClick = { onBookClick(book.id) },
-                                    onLongClick = { selectedIds = setOf(book.id) }
-                                )
+                            itemsIndexed(pageBooks, key = { _, book -> book.id }) { index, book ->
+                                Box(Modifier.animateItemPlacement(spring(dampingRatio = 0.8f, stiffness = 300f)).riseIn(entrance, index)) {
+                                    BookGridItem(
+                                        book = book,
+                                        showStatus = selectedTab == 0,
+                                        isSelected = false,
+                                        onClick = { onBookClick(book.id) },
+                                        onLongClick = { selectedIds = setOf(book.id) }
+                                    )
+                                }
                             }
                             item(span = { GridItemSpan(maxCurrentLineSpan) }) { Spacer(Modifier.height(72.dp)) }
                         }

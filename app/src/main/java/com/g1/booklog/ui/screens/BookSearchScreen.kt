@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.components.BookCoverPlaceholder
 import com.g1.booklog.ui.theme.fieldColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,11 +11,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Search
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -71,7 +68,7 @@ fun BookSearchScreen(
                         viewModel.clearNaverSearch()
                         onNavigateBack()
                     }) {
-                        Icon(Icons.Default.ArrowBack, "뒤로")
+                        Icon(BookIcons.Back, "뒤로")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -108,7 +105,7 @@ fun BookSearchScreen(
                             },
                             enabled = query.isNotBlank() && !isSearching
                         ) {
-                            Icon(Icons.Default.Search, null)
+                            Icon(BookIcons.Search, null)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -159,7 +156,7 @@ fun BookSearchScreen(
                         onClick = onAddManually,
                         shape = RoundedCornerShape(50.dp)
                     ) {
-                        Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
+                        Icon(BookIcons.Add, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("직접 추가하기")
                     }
@@ -239,7 +236,7 @@ private fun StatusPickerDialog(
                             viewModel.searchCovers(item.getTitle(), item.getIsbn13())
                             showCoverDialog = true
                         }) {
-                            Icon(Icons.Default.Image, null, modifier = Modifier.size(18.dp))
+                            Icon(BookIcons.Photo, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("표지 검색")
                         }
@@ -304,6 +301,7 @@ private fun BookGridCard(item: GoogleBookItem, onClick: () -> Unit) {
         } else {
             BookCoverPlaceholder(
                 title = item.getTitle(),
+                author = item.getAuthor(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(0.7f)

@@ -3,6 +3,8 @@ package com.g1.booklog.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.g1.booklog.data.model.ReadingStatus
 
 // 브랜드
 val Forest = Color(0xFF174934)   // 로고, 주요 버튼, 활성 탭
@@ -45,5 +47,22 @@ val StarColor = Oat
 
 // 표지가 없는 책
 val CoverColors = listOf(
-    Forest, Sage, OatDeep, Color(0xFF3D6B52), Color(0xFF4F5D52), Color(0xFFA08A5E)
+    Forest, Sage, OatDeep, Color(0xFF3D6B52), Color(0xFF4F5D52), Color(0xFF8A7448)
 )
+
+/** 상태 표시와 통계 칸의 바탕색과 글자색 */
+class Tone(val container: Color, val content: Color)
+
+@Composable
+fun statusTone(status: ReadingStatus): Tone {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return when (status) {
+        ReadingStatus.WANT_TO_READ -> if (dark) Tone(Color(0xFF39311F), Oat) else Tone(Color(0xFFEFE6D4), Color(0xFF6E5730))
+        ReadingStatus.READING      -> Tone(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+        ReadingStatus.COMPLETED    -> if (dark) Tone(Color(0xFF2A352D), SageDark) else Tone(Color(0xFFDFE5DB), Color(0xFF3F5446))
+    }
+}
+
+/** 책 상세 위쪽에 은은하게 깔리는 색 */
+val HeroTint: Color
+    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF262B26) else Color(0xFFEAE2D1)

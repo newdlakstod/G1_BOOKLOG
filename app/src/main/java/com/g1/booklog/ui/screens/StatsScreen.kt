@@ -1,5 +1,21 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.fieldColors
+import com.g1.booklog.ui.theme.statusTone
+import com.g1.booklog.ui.theme.Oat
+import com.g1.booklog.ui.theme.CoverColors
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import com.g1.booklog.ui.components.*
 import com.g1.booklog.ui.theme.StarColor
 import androidx.compose.foundation.BorderStroke
 import com.g1.booklog.ui.theme.TextSize
@@ -11,22 +27,15 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Remove
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -34,12 +43,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.data.model.ReadingStatus
 import com.g1.booklog.ui.theme.StatusCompleted
-import com.g1.booklog.ui.theme.StatusReading
-import com.g1.booklog.ui.theme.StatusWantToRead
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import java.text.SimpleDateFormat
 import java.util.*
@@ -95,6 +101,8 @@ fun StatsScreen(
         (5 downTo 1).map { stars -> stars to rated.count { it.rating.toInt() == stars } }
     }
 
+    val entrance = rememberEntrance()
+
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -130,12 +138,6 @@ fun StatsScreen(
             }
 
             if (selectedYear == thisYear) {
-                StatusSummaryCard(
-                    wantToRead = uiState.wantToReadCount,
-                    reading = uiState.readingCount,
-                    completed = uiState.completedCount
-                )
-
                 AnnualGoalCard(
                     year = thisYear,
                     completedThisYear = completedThisYear,
@@ -143,14 +145,21 @@ fun StatsScreen(
                     onGoalChange = { newGoal ->
                         annualGoal = newGoal
                         prefs.edit().putInt("annual_goal", newGoal).apply()
-                    }
+                    },
+                    modifier = Modifier.riseIn(entrance, 0)
                 )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(uiState.wantToReadCount, uiState.readingCount, uiState.completedCount).forEachIndexed { i, count ->
+                        StatusTile(count, ReadingStatus.entries[i], Modifier.weight(1f).riseIn(entrance, i + 1))
+                    }
+                }
             } else {
                 ArchivedYearSummaryCard(year = selectedYear, completedCount = archivedBooks.size)
             }
 
             if (monthlyStats.isNotEmpty()) {
-                MonthlyBarCard(stats = monthlyStats, isCurrentYear = selectedYear == thisYear)
+                MonthlyBooksCard(monthlyStats, selectedYear == thisYear, entrance, Modifier.riseIn(entrance, 4))
             }
 
             if (selectedYear == thisYear) {
@@ -249,57 +258,16 @@ private fun ArchivedYearSummaryCard(year: Int, completedCount: Int) {
 // ── 전체 현황 ─────────────────────────────────────────────────────────────
 
 @Composable
-private fun StatusSummaryCard(wantToRead: Int, reading: Int, completed: Int) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 20.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            StatusStatItem(count = wantToRead, label = "독서예정", color = StatusWantToRead)
-            StatDivider()
-            StatusStatItem(count = reading,    label = "독서중",   color = StatusReading)
-            StatDivider()
-            StatusStatItem(count = completed,  label = "독서완료", color = StatusCompleted)
-        }
-    }
-}
-
-@Composable
-private fun StatDivider() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(40.dp)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-    )
-}
-
-@Composable
-private fun StatusStatItem(count: Int, label: String, color: Color) {
+private fun StatusTile(count: Int, status: ReadingStatus, modifier: Modifier = Modifier) {
+    val tone = statusTone(status)
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(tone.container)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Text(
-            text = count.toString(),
-            fontSize = TextSize.Number,
-            fontWeight = FontWeight.Bold,
-            color = color,
-            lineHeight = 38.sp
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            letterSpacing = 0.5.sp
-        )
+        Text(count.toString(), style = MaterialTheme.typography.headlineLarge, color = tone.content)
+        Text(status.label, style = MaterialTheme.typography.labelMedium, color = tone.content, maxLines = 1)
     }
 }
 
@@ -310,253 +278,195 @@ private fun AnnualGoalCard(
     year: Int,
     completedThisYear: Int,
     goal: Int,
-    onGoalChange: (Int) -> Unit
+    onGoalChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val rate = if (goal > 0) (completedThisYear.toFloat() / goal).coerceIn(0f, 1f) else 0f
-    val percent = (rate * 100).toInt()
-    var goalText by remember(goal) { mutableStateOf(goal.toString()) }
+    // 처음 열릴 때 0에서 차오른다
+    var started by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { started = true }
+    val shown by animateFloatAsState(
+        if (started) rate else 0f, tween(900, easing = CubicBezierEasing(0.3f, 1f, 0.4f, 1f)), label = "goal"
+    )
+    var typing by rememberSaveable { mutableStateOf(false) }
+    if (typing) GoalDialog(goal, onDone = { onGoalChange(it); typing = false }, onDismiss = { typing = false })
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${year}년 독서 목표",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = {
-                            if (goal > 1) {
-                                onGoalChange(goal - 1)
-                                goalText = (goal - 1).toString()
-                            }
-                        },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Remove, null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    OutlinedTextField(
-                        value = goalText,
-                        onValueChange = { text ->
-                            goalText = text.filter { it.isDigit() }.take(3)
-                            val parsed = goalText.toIntOrNull()
-                            if (parsed != null && parsed >= 1) onGoalChange(parsed)
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        suffix = { Text("권") },
-                        modifier = Modifier.width(80.dp),
-                        textStyle = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        ),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                        ),
-                        shape = RoundedCornerShape(8.dp)
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            val track = MaterialTheme.colorScheme.surfaceVariant
+            val fill = MaterialTheme.colorScheme.primary
+            Box(Modifier.size(124.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val width = 11.dp.toPx()
+                    val at = Offset(width / 2, width / 2)
+                    val arc = Size(size.width - width, size.height - width)
+                    drawArc(track, 0f, 360f, false, at, arc, style = Stroke(width))
+                    if (shown > 0f) drawArc(fill, -90f, 360f * shown, false, at, arc, style = Stroke(width, cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "${(shown * 100 + 0.01f).toInt()}%",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    IconButton(
-                        onClick = {
-                            onGoalChange(goal + 1)
-                            goalText = (goal + 1).toString()
-                        },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Add, null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    Text(
+                        "${completedThisYear}권 달성",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "${completedThisYear}권 달성",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
+                    "${year}년 독서 목표",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    FilledTonalIconButton(onClick = { onGoalChange(goal - 1) }, enabled = goal > 1, modifier = Modifier.size(40.dp)) {
+                        Icon(BookIcons.Remove, "목표 줄이기")
+                    }
+                    // 숫자를 누르면 직접 적을 수 있다
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClickLabel = "목표 직접 적기") { typing = true }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RollingNumber(goal, MaterialTheme.typography.headlineMedium)
+                        Text(" 권", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    FilledTonalIconButton(onClick = { onGoalChange(goal + 1) }, enabled = goal < 999, modifier = Modifier.size(40.dp)) {
+                        Icon(BookIcons.Add, "목표 늘리기")
+                    }
+                }
                 Text(
-                    text = "${percent}%",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    if (goal > completedThisYear) "목표까지 ${goal - completedThisYear}권 남았어요" else "올해 목표를 이뤘어요",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(rate)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "목표까지 ${(goal - completedThisYear).coerceAtLeast(0)}권 남았어요",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
 
-// ── 월별 롤리팝 차트 (1월~12월) ──────────────────────────────────────────
+@Composable
+private fun GoalDialog(goal: Int, onDone: (Int) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(goal.toString()) }
+    val number = text.toIntOrNull()?.takeIf { it >= 1 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("독서 목표") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.filter(Char::isDigit).take(3) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                suffix = { Text("권") },
+                colors = fieldColors(),
+                shape = RoundedCornerShape(12.dp)
+            )
+        },
+        confirmButton = { TextButton(onClick = { number?.let(onDone) }, enabled = number != null) { Text("확인") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } }
+    )
+}
+
+// ── 월별 독서량: 읽은 만큼 책이 쌓인다 (1월~12월) ─────────────────────────
 
 @Composable
-private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolean = true) {
-    val maxCount = stats.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
-    val accentColor = MaterialTheme.colorScheme.secondary
-    val currentMonth = if (isCurrentYear) Calendar.getInstance().get(Calendar.MONTH) + 1 else -1
+private fun MonthlyBooksCard(
+    stats: List<Pair<String, Int>>,
+    isCurrentYear: Boolean,
+    entrance: Entrance,
+    modifier: Modifier = Modifier
+) {
+    val month = if (isCurrentYear) Calendar.getInstance().get(Calendar.MONTH) else -1
+    val most = stats.maxOfOrNull { it.second } ?: 0
+    // 많이 읽은 달이 있으면 책을 얇게 해서 한 칸에 모두 쌓는다
+    val step = (96f / most.coerceAtLeast(1)).coerceAtMost(20f)
+    val gap = if (step > 6f) 2f else 0.5f
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        val allEmpty = stats.all { it.second == 0 }
-
         Column(modifier = Modifier.padding(20.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    text = "월별 독서량",
+                    "월별 독서량",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    letterSpacing = 0.5.sp
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (!allEmpty) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(accentColor)
-                        )
-                        Text(
-                            "완독 권수",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                if (most > 0) Text(
+                    if (month >= 0) "${month + 1}월 ${stats.getOrNull(month)?.second ?: 0}권" else "모두 ${stats.sumOf { it.second }}권",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            if (allEmpty) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "아직 완독한 책이 없어요",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
+            if (most == 0) {
+                Text(
+                    "아직 완독한 책이 없어요",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)
+                )
+                return@Column
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            val summary = stats.mapIndexedNotNull { i, (_, n) -> if (n > 0) "${i + 1}월 ${n}권" else null }.joinToString(", ")
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary },
                 verticalAlignment = Alignment.Bottom
             ) {
                 stats.forEachIndexed { idx, (_, count) ->
-                    val isCurrentMonth = (idx + 1) == currentMonth
-                    val fraction = if (count > 0) count.toFloat() / maxCount else 0f
-                    val circleSize = if (count > 0) {
-                        18.dp
-                    } else 5.dp
-                    val stemHeight = (fraction * 60).dp
-                    val dotColor = if (count > 0) {
-                        if (isCurrentMonth) accentColor else accentColor.copy(alpha = 0.5f)
-                    } else accentColor.copy(alpha = 0.13f)
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(110.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Bottom
-                    ) {
-                        // Circle with count inside
-                        Box(
-                            modifier = Modifier
-                                .size(circleSize)
-                                .clip(CircleShape)
-                                .background(dotColor),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (count > 0) {
-                                Text(
-                                    text = count.toString(),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    fontSize = TextSize.Caption,
-                                    fontWeight = FontWeight.Bold,
-                                    lineHeight = 14.sp
-                                )
-                            }
-                        }
-                        // Stem
-                        if (stemHeight > 0.dp) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (count > 0) Text(
+                            count.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        for (i in count - 1 downTo 0) {
                             Box(
-                                modifier = Modifier
-                                    .width(1.5.dp)
-                                    .height(stemHeight)
-                                    .background(dotColor)
+                                Modifier
+                                    .riseIn(entrance, 9 + i.coerceAtMost(6), from = (-60).dp)
+                                    .padding(start = 2.dp, end = 2.dp, bottom = gap.dp)
+                                    .fillMaxWidth()
+                                    .height((step - gap).dp)
+                                    .clip(RoundedCornerShape((step / 7).dp))
+                                    .background(CoverColors[(idx * 2 + i) % CoverColors.size])
                             )
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        // Month label
+                        Box(Modifier.fillMaxWidth().height(4.dp).background(Oat))
                         Text(
-                            text = "${idx + 1}",
-                            fontSize = TextSize.Caption,
-                            fontWeight = if (isCurrentMonth) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isCurrentMonth) accentColor
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                            "${idx + 1}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (idx == month) FontWeight.Bold else FontWeight.Normal,
+                            color = if (idx == month) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                 }
-            }
             }
         }
     }
@@ -701,24 +611,7 @@ private fun RecentCompletedCard(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // 책 표지 썸네일
-                    if (book.coverImageUrl.isNotEmpty()) {
-                        AsyncImage(
-                            model = book.coverImageUrl,
-                            contentDescription = book.title,
-                            modifier = Modifier
-                                .size(34.dp, 48.dp)
-                                .shadow(3.dp, RoundedCornerShape(4.dp))
-                                .clip(RoundedCornerShape(4.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        BookCoverPlaceholder(
-                            title = book.title,
-                            modifier = Modifier
-                                .size(34.dp, 48.dp)
-                                .shadow(3.dp, RoundedCornerShape(4.dp))
-                        )
-                    }
+                    BookCover(book, Modifier.flyingCover(book).width(38.dp).aspectRatio(COVER_RATIO), elevation = 3.dp)
 
                     Column(
                         modifier = Modifier.weight(1f),
@@ -818,39 +711,27 @@ private fun CompletedGridCard(
             rows.forEach { rowBooks ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowBooks.forEach { book ->
-                        Box(
-                            modifier = Modifier
+                        BookCover(
+                            book,
+                            Modifier
+                                .flyingCover(book)
                                 .weight(1f)
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(4.dp))
+                                .aspectRatio(COVER_RATIO)
                                 .combinedClickable(
                                     onClick = { onBookClick(book.id) },
                                     onLongClick = { bookToDelete = book }
-                                )
-                        ) {
-                            if (book.coverImageUrl.isNotEmpty()) {
-                                AsyncImage(
-                                    model = book.coverImageUrl,
-                                    contentDescription = book.title,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                BookCoverPlaceholder(
-                                    title = book.title,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
+                                ),
+                            elevation = 3.dp
+                        )
                     }
                     repeat(5 - rowBooks.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
     }

@@ -35,10 +35,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.*
+import com.g1.booklog.ui.theme.BookIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -242,17 +239,17 @@ fun UnderlineCaptureScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = { if (reviewing) reviewing = false else leave() }) {
-                        if (reviewing) Icon(Icons.AutoMirrored.Filled.ArrowBack, "사진으로", tint = barInk)
-                        else Icon(Icons.Default.Close, "닫기", tint = barInk)
+                        if (reviewing) Icon(BookIcons.Back, "사진으로", tint = barInk)
+                        else Icon(BookIcons.Close, "닫기", tint = barInk)
                     }
                 },
                 actions = {
                     if (stage == Stage.MARK && collected.isEmpty()) {
                         IconButton(onClick = { openGallery() }) {
-                            Icon(Icons.Default.PhotoLibrary, "갤러리에서 고르기", tint = MaterialTheme.colorScheme.primary)
+                            Icon(BookIcons.Photo, "갤러리에서 고르기", tint = MaterialTheme.colorScheme.primary)
                         }
                         IconButton(onClick = { openCamera() }) {
-                            Icon(Icons.Default.PhotoCamera, "다시 찍기", tint = MaterialTheme.colorScheme.primary)
+                            Icon(BookIcons.Camera, "다시 찍기", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 },
@@ -352,7 +349,7 @@ private fun Prompt(
             return@Column
         }
         Button(onClick = onCamera) {
-            Icon(Icons.Default.PhotoCamera, null, Modifier.size(18.dp))
+            Icon(BookIcons.Camera, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("다시 찍기")
         }
@@ -466,7 +463,7 @@ internal fun UnderlinePage(
                 Spacer(Modifier.weight(1f))
                 if (history.isNotEmpty()) {
                     IconButton(onClick = { active = null; onCollectedChange(history.removeAt(history.lastIndex)) }) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, "되돌리기", tint = MaterialTheme.colorScheme.primary)
+                        Icon(BookIcons.Undo, "되돌리기", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -876,7 +873,7 @@ private fun CollectedCard(
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
             )
             IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.Close, "빼기", Modifier.size(16.dp))
+                Icon(BookIcons.Close, "빼기", Modifier.size(16.dp))
             }
         }
         // 책은 단어 중간에서도 줄이 바뀐다. 띄어쓰기가 틀린 자리를 눌러서 고친다.
