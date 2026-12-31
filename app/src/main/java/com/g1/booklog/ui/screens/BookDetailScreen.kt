@@ -335,7 +335,7 @@ private fun StatusSection(
     }
 
     Column(modifier) {
-        PillTabs(ReadingStatus.entries.map { it.label }, book.status.ordinal, { i ->
+        PillTabs(ReadingStatus.entries.map { it.tab() }, book.status.ordinal, { i ->
             val status = ReadingStatus.entries[i]
             if (book.status != status) onStatusChange(status)
         })

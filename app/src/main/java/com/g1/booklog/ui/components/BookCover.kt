@@ -35,8 +35,8 @@ import com.g1.booklog.ui.theme.Surface
 /** 표지의 가로 ÷ 세로 */
 const val COVER_RATIO = 0.67f
 
-/** 책등 쪽은 각지고 펼치는 쪽은 둥글다 */
-val CoverShape = RoundedCornerShape(topStart = 3.dp, topEnd = 8.dp, bottomEnd = 8.dp, bottomStart = 3.dp)
+/** 네 모서리를 똑같이 둥글린다 */
+val CoverShape = RoundedCornerShape(6.dp)
 
 /** 책 한 권의 표지. 그림이 있으면 그림을, 없으면 제목과 저자를 넣은 표지를 그린다 */
 @Composable

@@ -1,9 +1,9 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.icon
+import com.g1.booklog.ui.theme.Clay
 import com.g1.booklog.ui.theme.fieldColors
 import com.g1.booklog.ui.theme.statusTone
-import com.g1.booklog.ui.theme.Oat
-import com.g1.booklog.ui.theme.CoverColors
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -159,7 +159,7 @@ fun StatsScreen(
             }
 
             if (monthlyStats.isNotEmpty()) {
-                MonthlyBooksCard(monthlyStats, selectedYear == thisYear, entrance, Modifier.riseIn(entrance, 4))
+                MonthlyBooksCard(monthlyStats, selectedYear, selectedYear == thisYear, entrance, Modifier.riseIn(entrance, 4))
             }
 
             if (selectedYear == thisYear) {
@@ -260,14 +260,17 @@ private fun ArchivedYearSummaryCard(year: Int, completedCount: Int) {
 @Composable
 private fun StatusTile(count: Int, status: ReadingStatus, modifier: Modifier = Modifier) {
     val tone = statusTone(status)
-    Column(
+    Row(
         modifier
             .clip(RoundedCornerShape(16.dp))
             .background(tone.container)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 14.dp)
+            .clearAndSetSemantics { contentDescription = "${status.label} ${count}권" },
+        Arrangement.SpaceBetween,
+        Alignment.CenterVertically
     ) {
-        Text(count.toString(), style = MaterialTheme.typography.headlineLarge, color = tone.content)
-        Text(status.label, style = MaterialTheme.typography.labelMedium, color = tone.content, maxLines = 1)
+        Icon(status.icon, null, tint = tone.content, modifier = Modifier.size(24.dp))
+        Text("${count}권", style = MaterialTheme.typography.titleLarge, color = tone.content, maxLines = 1, softWrap = false)
     }
 }
 
@@ -281,7 +284,7 @@ private fun AnnualGoalCard(
     onGoalChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rate = if (goal > 0) (completedThisYear.toFloat() / goal).coerceIn(0f, 1f) else 0f
+    val rate = if (goal > 0) completedThisYear.toFloat() / goal else 0f
     // 처음 열릴 때 0에서 차오른다
     var started by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
@@ -310,13 +313,15 @@ private fun AnnualGoalCard(
                     val at = Offset(width / 2, width / 2)
                     val arc = Size(size.width - width, size.height - width)
                     drawArc(track, 0f, 360f, false, at, arc, style = Stroke(width))
-                    if (shown > 0f) drawArc(fill, -90f, 360f * shown, false, at, arc, style = Stroke(width, cap = StrokeCap.Round))
+                    if (shown > 0f) drawArc(fill, -90f, 360f * shown.coerceAtMost(1f), false, at, arc, style = Stroke(width, cap = StrokeCap.Round))
+                    // 목표를 넘긴 만큼은 포인트 색으로 한 바퀴 더 돈다
+                    if (shown > 1f) drawArc(Clay, -90f, 360f * (shown - 1f).coerceAtMost(1f), false, at, arc, style = Stroke(width, cap = StrokeCap.Round))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         "${(shown * 100 + 0.01f).toInt()}%",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (shown > 1.001f) Clay else MaterialTheme.colorScheme.primary
                     )
                     Text(
                         "${completedThisYear}권 달성",
@@ -355,7 +360,11 @@ private fun AnnualGoalCard(
                     }
                 }
                 Text(
-                    if (goal > completedThisYear) "목표까지 ${goal - completedThisYear}권 남았어요" else "올해 목표를 이뤘어요",
+                    when {
+                        completedThisYear < goal -> "목표까지 ${goal - completedThisYear}권 남았어요"
+                        completedThisYear == goal -> "올해 목표를 이뤘어요"
+                        else -> "목표보다 ${completedThisYear - goal}권 더 읽었어요"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -388,21 +397,18 @@ private fun GoalDialog(goal: Int, onDone: (Int) -> Unit, onDismiss: () -> Unit) 
     )
 }
 
-// ── 월별 독서량: 읽은 만큼 책이 쌓인다 (1월~12월) ─────────────────────────
+// ── 월별 독서량: 읽은 책이 달마다 책장에 꽂힌다 (1월~12월) ─────────────────────────
 
 @Composable
 private fun MonthlyBooksCard(
     stats: List<Pair<String, Int>>,
+    year: Int,
     isCurrentYear: Boolean,
     entrance: Entrance,
     modifier: Modifier = Modifier
 ) {
     val month = if (isCurrentYear) Calendar.getInstance().get(Calendar.MONTH) else -1
     val most = stats.maxOfOrNull { it.second } ?: 0
-    // 많이 읽은 달이 있으면 책을 얇게 해서 한 칸에 모두 쌓는다
-    val step = (96f / most.coerceAtLeast(1)).coerceAtMost(20f)
-    val gap = if (step > 6f) 2f else 0.5f
-
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -435,39 +441,10 @@ private fun MonthlyBooksCard(
             }
             Spacer(modifier = Modifier.height(8.dp))
             val summary = stats.mapIndexedNotNull { i, (_, n) -> if (n > 0) "${i + 1}월 ${n}권" else null }.joinToString(", ")
-            Row(
-                Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary },
-                verticalAlignment = Alignment.Bottom
-            ) {
-                stats.forEachIndexed { idx, (_, count) ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (count > 0) Text(
-                            count.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        for (i in count - 1 downTo 0) {
-                            Box(
-                                Modifier
-                                    .riseIn(entrance, 9 + i.coerceAtMost(6), from = (-60).dp)
-                                    .padding(start = 2.dp, end = 2.dp, bottom = gap.dp)
-                                    .fillMaxWidth()
-                                    .height((step - gap).dp)
-                                    .clip(RoundedCornerShape((step / 7).dp))
-                                    .background(CoverColors[(idx * 2 + i) % CoverColors.size])
-                            )
-                        }
-                        Box(Modifier.fillMaxWidth().height(4.dp).background(Oat))
-                        Text(
-                            "${idx + 1}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (idx == month) FontWeight.Bold else FontWeight.Normal,
-                            color = if (idx == month) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                }
-            }
+            YearShelf(
+                stats.map { it.second }, year, month, entrance,
+                Modifier.clearAndSetSemantics { contentDescription = summary }
+            )
         }
     }
 }

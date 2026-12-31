@@ -1,5 +1,15 @@
 package com.g1.booklog.ui.components
 
+import kotlin.math.abs
+import com.g1.booklog.ui.theme.icon
+import com.g1.booklog.data.model.ReadingStatus
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -65,32 +75,53 @@ import kotlin.math.sin
 
 private val EaseOut = CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f)
 private const val RISE_MS = 380f
+/** 고른 칸이 다른 칸보다 넓은 정도 */
+private const val WIDE = 1.8f
 private const val STEP_MS = 45f
 
-/** 고른 칸의 표시가 미끄러지는 탭 */
+/** 탭 한 칸. 아이콘이 있으면 고른 칸에서만 글자를 함께 보여 준다 */
+class PillTab(val label: String, val icon: ImageVector? = null, val count: Int? = null)
+
+fun ReadingStatus.tab(count: Int? = null) = PillTab(label, icon, count)
+
+/** 고른 칸이 넓어지고 그 표시가 미끄러지는 탭 */
 @Composable
-fun PillTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val at by animateFloatAsState(selected.toFloat(), spring(dampingRatio = 0.72f, stiffness = 420f), label = "pill")
+fun PillTabs(tabs: List<PillTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val moving by animateFloatAsState(selected.toFloat(), spring(dampingRatio = 0.8f, stiffness = 420f), label = "pill")
+    val at = moving.coerceIn(0f, tabs.lastIndex.toFloat())
     BoxWithConstraints(
         modifier.fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp)
     ) {
-        val cell = maxWidth / labels.size
+        val unit = maxWidth / (tabs.size - 1 + WIDE)
         Box(
             Modifier
-                .graphicsLayer { translationX = at.coerceIn(-0.05f, labels.size - 0.95f) * cell.toPx() }
-                .width(cell).height(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                .graphicsLayer { translationX = at * unit.toPx() }
+                .width(unit * WIDE).height(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
         )
         Row(Modifier.selectableGroup()) {
-            labels.forEachIndexed { i, label ->
+            tabs.forEachIndexed { i, tab ->
+                val on = i == selected
                 val color by animateColorAsState(
-                    if (i == selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     label = "pillText"
                 )
-                Box(
-                    Modifier.weight(1f).height(40.dp).clip(CircleShape)
-                        .selectable(i == selected, role = Role.Tab) { onSelect(i) },
-                    contentAlignment = Alignment.Center
-                ) { Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, softWrap = false) }
+                val near = (1f - abs(i - at)).coerceAtLeast(0f)
+                Row(
+                    Modifier.width(unit * (1f + (WIDE - 1f) * near)).height(40.dp).clip(CircleShape)
+                        .selectable(on, role = Role.Tab) { onSelect(i) }
+                        .clearAndSetSemantics {
+                            contentDescription = if (tab.count == null) tab.label else "${tab.label} ${tab.count}권"
+                            this.selected = on
+                            role = Role.Tab
+                            onClick { onSelect(i); true }
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tab.icon?.let { Icon(it, null, tint = color, modifier = Modifier.size(20.dp)) }
+                    val text = listOfNotNull(tab.label.takeIf { on || tab.icon == null }, tab.count?.toString()).joinToString(" ")
+                    if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, softWrap = false)
+                }
             }
         }
     }

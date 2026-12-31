@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.icon
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import com.g1.booklog.ui.theme.statusTone
@@ -156,11 +157,8 @@ fun HomeScreen(
             }
 
             PillTabs(
-                labels = listOf(
-                    "독서예정 ${uiState.wantToReadCount}",
-                    "독서중 ${uiState.readingCount}",
-                    "독서완료 ${uiState.completedCount}"
-                ),
+                tabs = listOf(uiState.wantToReadCount, uiState.readingCount, uiState.completedCount)
+                    .mapIndexed { i, count -> ReadingStatus.entries[i].tab(count) },
                 selected = selectedStatus.ordinal,
                 onSelect = { selectedStatus = ReadingStatus.entries[it] },
                 modifier = Modifier
@@ -369,7 +367,7 @@ private fun EmptyReadingState(status: ReadingStatus, isFirstBook: Boolean, onAdd
             verticalArrangement = Arrangement.Center
         ) {
             Icon(
-                imageVector = BookIcons.Library,
+                imageVector = status.icon,
                 contentDescription = null,
                 modifier = Modifier.size(72.dp),
                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
@@ -407,6 +405,7 @@ fun BookGridItem(
     ) {
         Box {
             BookCover(book, Modifier.flyingCover(book).fillMaxWidth().aspectRatio(COVER_RATIO))
+            if (showStatus) StatusMark(book.status, Modifier.align(Alignment.BottomEnd).padding(5.dp))
             if (isSelected) {
                 Box(
                     modifier = Modifier
@@ -432,10 +431,6 @@ fun BookGridItem(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        if (showStatus) {
-            Spacer(Modifier.height(4.dp))
-            StatusPill(status = book.status)
-        }
     }
 }
 
@@ -481,6 +476,19 @@ fun BookCard(
             }
         }
     }
+}
+
+/** 표지 모서리에 붙는 독서 상태 */
+@Composable
+private fun StatusMark(status: ReadingStatus, modifier: Modifier = Modifier) {
+    val tone = statusTone(status)
+    Box(
+        modifier
+            .size(26.dp)
+            .background(tone.container, CircleShape)
+            .border(1.5.dp, MaterialTheme.colorScheme.background, CircleShape),
+        contentAlignment = Alignment.Center
+    ) { Icon(status.icon, status.label, tint = tone.content, modifier = Modifier.size(15.dp)) }
 }
 
 @Composable

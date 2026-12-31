@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.icon
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.animation.core.Animatable
@@ -71,7 +72,7 @@ fun LibraryScreen(
     onAddBook: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val tabs = listOf("전체", "독서예정", "독서중", "독서완료")
+    val tabs = remember { listOf(PillTab("전체")) + ReadingStatus.entries.map { it.tab() } }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
@@ -184,11 +185,7 @@ fun LibraryScreen(
             title = { Text("독서 상태 변경") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(
-                        ReadingStatus.WANT_TO_READ to "독서예정",
-                        ReadingStatus.READING to "독서중",
-                        ReadingStatus.COMPLETED to "독서완료"
-                    ).forEach { (status, label) ->
+                    ReadingStatus.entries.forEach { status ->
                         TextButton(
                             onClick = {
                                 val count = selectedIds.size
@@ -201,7 +198,9 @@ fun LibraryScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                            Icon(status.icon, null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(status.label, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }

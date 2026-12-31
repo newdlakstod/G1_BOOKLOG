@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.icon
 import com.g1.booklog.ui.components.BookCoverPlaceholder
 import com.g1.booklog.ui.theme.fieldColors
 import androidx.compose.foundation.clickable
@@ -348,6 +349,7 @@ fun BookFormScreen(
                     ReadingStatus.values().forEach { status ->
                         DropdownMenuItem(
                             text = { Text(status.label) },
+                            leadingIcon = { Icon(status.icon, null, modifier = Modifier.size(20.dp)) },
                             onClick = {
                                 selectedStatus = status
                                 statusExpanded = false

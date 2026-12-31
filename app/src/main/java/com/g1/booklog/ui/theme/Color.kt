@@ -10,6 +10,7 @@ import com.g1.booklog.data.model.ReadingStatus
 val Forest = Color(0xFF174934)   // 로고, 주요 버튼, 활성 탭
 val Sage   = Color(0xFF6B8270)   // 보조 버튼, 카테고리, 독서 통계
 val Oat    = Color(0xFFD4BD94)   // 책갈피, 필사 하이라이트, 강조
+val Clay   = Color(0xFFBF735C)   // 포인트. 목표를 넘긴 만큼처럼 눈에 띄어야 하는 곳에만 쓴다
 
 // 화면
 val Ivory         = Color(0xFFF5F0E7)   // 전체 배경

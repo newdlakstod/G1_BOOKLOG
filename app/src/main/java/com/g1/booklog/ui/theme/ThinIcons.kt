@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.theme
 
+import com.g1.booklog.data.model.ReadingStatus
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -22,7 +23,9 @@ private fun lineIcon(path: String, fill: Float = 0f, stroke: Float = 1.7f): Lazy
 }
 
 private const val HOME = "M12 3l9 7v10h-6v-5H9v5H3V10z"
-private const val LIBRARY = "M12 5C9.5 4 5 4 3 5v14c2-.5 6.500-.5 9 0c2.500-.5 7-.5 9 0V5c-2-1-6.500-1-9 0z M12 5v14"
+private const val SHELF = "M5 4h4v16H5z M9 4h4v16H9z M13.500 5l4-1 3 15-4 1z"
+private const val OPEN_BOOK = "M12 5C9.5 4 5 4 3 5v14c2-.5 6.500-.5 9 0c2.500-.5 7-.5 9 0V5c-2-1-6.500-1-9 0z M12 5v14"
+private const val CLOSED_BOOK = "M19 4v16H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M19 16H7a2 2 0 0 0-2 2"
 private const val CALENDAR = "M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M16 3v4 M8 3v4 M4 11h16"
 private const val STATS = "M4 20h16 M6 16v-4 M10 16V8 M14 16v-6 M18 16V5"
 private const val NOTE = "M6 4h12v17H6z M9 9h6 M9 13h6 M9 17h4 M9 2.500v3 M15 2.500v3"
@@ -32,8 +35,14 @@ private const val STAR = "M12 17.500l-6.200 3.300 1.200-6.900-5-4.900 6.900-1L12
 object BookIcons {
     val Home by lineIcon(HOME)
     val HomeOn by lineIcon(HOME, fill = 0.2f, stroke = 2f)
-    val Library by lineIcon(LIBRARY)
-    val LibraryOn by lineIcon(LIBRARY, fill = 0.2f, stroke = 2f)
+    val Library by lineIcon(SHELF)
+    val LibraryOn by lineIcon(SHELF, fill = 0.2f, stroke = 2f)
+
+    // 독서 상태: 덮인 책, 펼친 책, 체크한 책
+    val Book by lineIcon(CLOSED_BOOK)
+    val OpenBook by lineIcon(OPEN_BOOK)
+    val BookDone by lineIcon("$CLOSED_BOOK M9 10l2 2 4-4")
+
     val Calendar by lineIcon(CALENDAR)
     val CalendarOn by lineIcon(CALENDAR, fill = 0.2f, stroke = 2f)
     val Stats by lineIcon(STATS)
@@ -76,3 +85,10 @@ object BookIcons {
             .build()
     }
 }
+
+val ReadingStatus.icon: ImageVector
+    get() = when (this) {
+        ReadingStatus.WANT_TO_READ -> BookIcons.Book
+        ReadingStatus.READING -> BookIcons.OpenBook
+        ReadingStatus.COMPLETED -> BookIcons.BookDone
+    }
