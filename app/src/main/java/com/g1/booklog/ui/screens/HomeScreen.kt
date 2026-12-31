@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.CoverColors
 import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -248,7 +249,7 @@ private fun ReadingPagerCarousel(
         Text(
             text = books.getOrNull(centeredIndex)?.author ?: "",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
         )
@@ -294,14 +295,14 @@ private fun EmptyReadingState(status: ReadingStatus, isFirstBook: Boolean, onAdd
             Text(
                 text = "지독한책장에 오신 걸 환영해요",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "첫 번째 책을 추가하고\n나만의 독서 기록을 시작해보세요",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(24.dp))
@@ -334,7 +335,7 @@ private fun EmptyReadingState(status: ReadingStatus, isFirstBook: Boolean, onAdd
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
             TextButton(onClick = onAddBook) { Text("책 추가하기") }
@@ -393,13 +394,13 @@ private fun StatusCountPill(
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) Color.White else color,
+            color = if (selected) MaterialTheme.colorScheme.surface else color,
             fontWeight = FontWeight.Bold
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) Color.White else color
+            color = if (selected) MaterialTheme.colorScheme.surface else color
         )
     }
 }
@@ -491,11 +492,10 @@ fun BookCard(
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected)
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surface
         )
     ) {
@@ -520,11 +520,11 @@ fun BookCard(
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(text = book.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                Text(text = book.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatusPill(status = book.status)
                     if (book.status == ReadingStatus.READING && book.totalPages != null && book.totalPages > 0) {
-                        Text(text = "${book.currentPage}/${book.totalPages}p", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                        Text(text = "${book.currentPage}/${book.totalPages}p", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (book.status == ReadingStatus.COMPLETED && book.rating > 0f) StarRatingDisplay(rating = book.rating)
@@ -542,11 +542,7 @@ fun BookCard(
 
 @Composable
 fun BookCoverPlaceholder(title: String, modifier: Modifier = Modifier) {
-    val colors = listOf(
-        Color(0xFF44A194), Color(0xFF537D96), Color(0xFF6DBDB4),
-        Color(0xFF3D5F74), Color(0xFF7A9E97), Color(0xFFEC8F8D)
-    )
-    val color = colors[title.hashCode().and(0x7FFFFFFF) % colors.size]
+    val color = CoverColors[title.hashCode().and(0x7FFFFFFF) % CoverColors.size]
     Box(modifier = modifier.clip(RoundedCornerShape(8.dp)).background(color), contentAlignment = Alignment.Center) {
         Text(text = title.take(1), style = MaterialTheme.typography.headlineMedium, color = Color.White)
     }

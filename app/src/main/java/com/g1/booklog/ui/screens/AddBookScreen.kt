@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.fieldColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -173,10 +174,10 @@ fun BookFormScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.primary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                    actionIconContentColor = MaterialTheme.colorScheme.primary
                 )
             )
         }
@@ -232,6 +233,7 @@ fun BookFormScreen(
                         Text("표지 검색")
                     }
                     OutlinedTextField(
+                        colors = fieldColors(),
                         value = coverImageUrl,
                         onValueChange = { coverImageUrl = it },
                         label = { Text("표지 URL") },
@@ -242,6 +244,7 @@ fun BookFormScreen(
             }
 
             OutlinedTextField(
+                colors = fieldColors(),
                 value = bookTitle,
                 onValueChange = { bookTitle = it; titleError = false },
                 label = { Text("제목 *") },
@@ -252,6 +255,7 @@ fun BookFormScreen(
             )
 
             OutlinedTextField(
+                colors = fieldColors(),
                 value = author,
                 onValueChange = { author = it; authorError = false },
                 label = { Text("저자 *") },
@@ -262,6 +266,7 @@ fun BookFormScreen(
             )
 
             OutlinedTextField(
+                colors = fieldColors(),
                 value = publisher,
                 onValueChange = { publisher = it },
                 label = { Text("출판사") },
@@ -274,6 +279,7 @@ fun BookFormScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
+                    colors = fieldColors(),
                     value = totalPages,
                     onValueChange = { totalPages = it.filter { c -> c.isDigit() } },
                     label = { Text("총 페이지") },
@@ -282,6 +288,7 @@ fun BookFormScreen(
                     singleLine = true
                 )
                 OutlinedTextField(
+                    colors = fieldColors(),
                     value = publishYear,
                     onValueChange = { publishYear = it.filter { c -> c.isDigit() }.take(4) },
                     label = { Text("출판년도") },
@@ -296,6 +303,7 @@ fun BookFormScreen(
                 onExpandedChange = { genreExpanded = it }
             ) {
                 OutlinedTextField(
+                    colors = fieldColors(),
                     value = selectedGenre.label,
                     onValueChange = {},
                     readOnly = true,
@@ -326,6 +334,7 @@ fun BookFormScreen(
                 onExpandedChange = { statusExpanded = it }
             ) {
                 OutlinedTextField(
+                    colors = fieldColors(),
                     value = selectedStatus.label,
                     onValueChange = {},
                     readOnly = true,
@@ -352,6 +361,7 @@ fun BookFormScreen(
             }
 
             OutlinedTextField(
+                colors = fieldColors(),
                 value = isbn,
                 onValueChange = { isbn = it.filter { c -> c.isDigit() }.take(13) },
                 label = { Text("ISBN (선택)") },

@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.fieldColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -74,9 +75,9 @@ fun BookSearchScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.primary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.primary
                 )
             )
         }
@@ -94,6 +95,7 @@ fun BookSearchScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
+                    colors = fieldColors(),
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text("책 제목 또는 저자 검색", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)) },
@@ -151,7 +153,7 @@ fun BookSearchScreen(
                     Text(
                         text = "검색 결과가 없습니다",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = onAddManually,
@@ -247,7 +249,7 @@ private fun StatusPickerDialog(
                 Text(
                     text = "독서 상태를 선택해주세요",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(4.dp))
                 ReadingStatus.values().forEach { status ->
@@ -322,7 +324,7 @@ private fun BookGridCard(item: GoogleBookItem, onClick: () -> Unit) {
         Text(
             text = item.getAuthor(),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

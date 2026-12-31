@@ -3,6 +3,7 @@ package com.g1.booklog.ui.screens
 import com.g1.booklog.ui.theme.TextSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -28,7 +29,7 @@ fun LoginScreen(authViewModel: AuthViewModel, bookViewModel: BookViewModel) {
     }
 
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -47,7 +48,7 @@ fun LoginScreen(authViewModel: AuthViewModel, bookViewModel: BookViewModel) {
             Text(
                 text = "나만의 독서 기록장",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(Modifier.height(32.dp))

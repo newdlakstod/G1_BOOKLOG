@@ -1,5 +1,7 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.fieldColors
+import com.g1.booklog.ui.theme.Oat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -256,26 +258,26 @@ private fun BookHeader(book: Book, onSearchCover: () -> Unit = {}) {
             Text(
                 text = book.author,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (book.publisher.isNotEmpty()) {
                 Text(
                     text = book.publisher,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (book.publishYear != null) {
                 Text(
                     text = "${book.publishYear}년 출판",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Text(
                 text = book.genre.label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -320,6 +322,7 @@ private fun StatusSection(
             onExpandedChange = { expanded = it }
         ) {
             OutlinedTextField(
+                colors = fieldColors(),
                 value = book.status.label,
                 onValueChange = {},
                 readOnly = true,
@@ -397,7 +400,7 @@ private fun DateRow(
                     Icon(
                         Icons.Default.Close, null,
                         modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -439,13 +442,13 @@ private fun RatingReviewSection(
                 Text(
                     text = String.format("%.1f", book.rating),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 IconButton(onClick = { onRatingChange(0f) }, modifier = Modifier.size(28.dp)) {
                     Icon(
                         Icons.Default.Close, "별점 취소",
                         modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -454,6 +457,7 @@ private fun RatingReviewSection(
         Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
+            colors = fieldColors(),
             value = reviewText,
             onValueChange = onReviewTextChange,
             label = { Text("한줄평") },
@@ -573,13 +577,13 @@ private fun HighlightEntryCard(
     val content = entry.text
     val textColor = MaterialTheme.colorScheme.onSurface
     val hintColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-    val accentColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
+    val accentColor = Oat
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MaterialTheme.colorScheme.surface)
     ) {
         Box(
             modifier = Modifier
@@ -642,7 +646,7 @@ private fun MemoEntryCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MaterialTheme.colorScheme.surface)
             .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.Top
     ) {

@@ -422,7 +422,7 @@ fun LibraryScreen(
                         Text(
                             "등록된 책이 없습니다",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else {
@@ -513,7 +513,7 @@ fun LibraryScreen(
                                 if (searchQuery.isNotBlank()) "\"$searchQuery\" 검색 결과가 없습니다"
                                 else "등록된 책이 없습니다",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     } else {

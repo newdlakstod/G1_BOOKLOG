@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.Oat
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -232,7 +233,7 @@ internal fun BookCamera(
                         .background(if (granted) Color.White else Color.White.copy(alpha = 0.35f))
                 )
                 if (taking) CircularProgressIndicator(
-                    Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.primaryContainer, strokeWidth = 3.5.dp
+                    Modifier.fillMaxSize(), color = Oat, strokeWidth = 3.5.dp
                 )
             }
             Box(Modifier.width(72.dp), contentAlignment = Alignment.Center) {

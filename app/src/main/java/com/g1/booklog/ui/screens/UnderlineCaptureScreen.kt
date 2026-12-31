@@ -78,7 +78,7 @@ import com.g1.booklog.ocr.PageReader
 import com.g1.booklog.ocr.PageText
 import com.g1.booklog.ocr.Pt
 import com.g1.booklog.ocr.plusRange
-import com.g1.booklog.ui.theme.AccentPeach
+import com.g1.booklog.ui.theme.Oat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -522,7 +522,7 @@ internal fun ReviewPage(
                 Text(
                     if (book == null) "어느 책의 문장인지 골라 주세요" else "눌러서 책 바꾸기",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             PageField(page, onPageChange, MaterialTheme.typography.bodyMedium, placeholder = pageHint)
@@ -748,7 +748,7 @@ private fun PhotoCanvas(
                 waiting.forEach { drawPath(pathOf(it), pickColor.copy(alpha = 0.7f), style = Stroke(3.dp.toPx() / scale, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
                 if (text != null) collected.forEach { item ->
                     if (!(resizing && item == active)) drawMarks(
-                        text, item.range, AccentPeach,
+                        text, item.range, Oat,
                         alpha = if (item == active) 0.42f else 0.26f,
                         progress = if (item == active) ink.value else 1f
                     )
@@ -860,7 +860,7 @@ private fun CollectedCard(
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .drawBehind { drawRect(AccentPeach, size = Size(4.dp.toPx(), size.height)) }
+            .drawBehind { drawRect(Oat, size = Size(4.dp.toPx(), size.height)) }
             .padding(start = 20.dp, top = 10.dp, end = 4.dp, bottom = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -885,7 +885,7 @@ private fun CollectedCard(
             Text(
                 "줄이 바뀐 곳입니다. 누르면 띄어쓰기가 바뀌어요.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

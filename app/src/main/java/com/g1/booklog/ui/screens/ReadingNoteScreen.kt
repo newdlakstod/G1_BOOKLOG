@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,7 +134,7 @@ fun ReadingNoteScreen(
                     Text(
                         text = "아직 작성된 노트가 없어요",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = "책 상세에서 별점, 한줄평, 필사를 남겨보세요",
@@ -168,7 +169,7 @@ private fun NoteCard(book: Book, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -210,7 +211,7 @@ private fun NoteCard(book: Book, onClick: () -> Unit) {
                     Text(
                         text = book.author,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -228,7 +229,7 @@ private fun NoteCard(book: Book, onClick: () -> Unit) {
                         Text(
                             text = String.format("%.1f", book.rating),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -266,7 +267,7 @@ private fun NoteCard(book: Book, onClick: () -> Unit) {
                 Text(
                     text = dateLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = TextSize.Caption
                 )
             }

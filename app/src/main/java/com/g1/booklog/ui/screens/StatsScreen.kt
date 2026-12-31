@@ -1,5 +1,7 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.StarColor
+import androidx.compose.foundation.BorderStroke
 import com.g1.booklog.ui.theme.TextSize
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -208,7 +210,7 @@ private fun ArchivedYearSummaryCard(year: Int, completedCount: Int) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
@@ -220,7 +222,7 @@ private fun ArchivedYearSummaryCard(year: Int, completedCount: Int) {
             Text(
                 text = "${year}년 독서 기록",
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(
                 verticalAlignment = Alignment.Bottom,
@@ -236,7 +238,7 @@ private fun ArchivedYearSummaryCard(year: Int, completedCount: Int) {
                 Text(
                     text = "권 완독",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
             }
@@ -252,7 +254,7 @@ private fun StatusSummaryCard(wantToRead: Int, reading: Int, completed: Int) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
@@ -295,7 +297,7 @@ private fun StatusStatItem(count: Int, label: String, color: Color) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             letterSpacing = 0.5.sp
         )
     }
@@ -318,7 +320,7 @@ private fun AnnualGoalCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(
@@ -329,7 +331,7 @@ private fun AnnualGoalCard(
                 Text(
                     text = "${year}년 독서 목표",
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
@@ -344,7 +346,7 @@ private fun AnnualGoalCard(
                         Icon(
                             Icons.Default.Remove, null,
                             modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     OutlinedTextField(
@@ -364,7 +366,7 @@ private fun AnnualGoalCard(
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
                         ),
                         shape = RoundedCornerShape(8.dp)
                     )
@@ -427,7 +429,7 @@ private fun AnnualGoalCard(
             Text(
                 text = "목표까지 ${(goal - completedThisYear).coerceAtLeast(0)}권 남았어요",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -438,14 +440,14 @@ private fun AnnualGoalCard(
 @Composable
 private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolean = true) {
     val maxCount = stats.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
-    val accentColor = Color(0xFF537D96)
+    val accentColor = MaterialTheme.colorScheme.secondary
     val currentMonth = if (isCurrentYear) Calendar.getInstance().get(Calendar.MONTH) + 1 else -1
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         val allEmpty = stats.all { it.second == 0 }
 
@@ -458,7 +460,7 @@ private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolea
                 Text(
                     text = "월별 독서량",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     letterSpacing = 0.5.sp
                 )
                 if (!allEmpty) {
@@ -475,7 +477,7 @@ private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolea
                         Text(
                             "완독 권수",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -489,7 +491,7 @@ private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolea
                     Text(
                         "아직 완독한 책이 없어요",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
@@ -527,7 +529,7 @@ private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolea
                             if (count > 0) {
                                 Text(
                                     text = count.toString(),
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.surface,
                                     fontSize = TextSize.Caption,
                                     fontWeight = FontWeight.Bold,
                                     lineHeight = 14.sp
@@ -550,7 +552,7 @@ private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolea
                             fontSize = TextSize.Caption,
                             fontWeight = if (isCurrentMonth) FontWeight.Bold else FontWeight.Normal,
                             color = if (isCurrentMonth) accentColor
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -565,13 +567,13 @@ private fun MonthlyBarCard(stats: List<Pair<String, Int>>, isCurrentYear: Boolea
 @Composable
 private fun RatingDistributionCard(stats: List<Pair<Int, Int>>) {
     val maxCount = stats.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
-    val starColor = Color(0xFFEC8F8D)
+    val starColor = StarColor
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         val allEmpty = stats.all { it.second == 0 }
 
@@ -579,7 +581,7 @@ private fun RatingDistributionCard(stats: List<Pair<Int, Int>>) {
             Text(
                 text = "별점 분포",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 letterSpacing = 0.5.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
@@ -591,7 +593,7 @@ private fun RatingDistributionCard(stats: List<Pair<Int, Int>>) {
                     Text(
                         "아직 별점을 매긴 책이 없어요",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else stats.forEach { (stars, count) ->
@@ -627,7 +629,7 @@ private fun RatingDistributionCard(stats: List<Pair<Int, Int>>) {
                     Text(
                         text = count.toString(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.width(20.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.End
                     )
@@ -675,13 +677,13 @@ private fun RecentCompletedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
                 text = "최근 완독",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 letterSpacing = 0.5.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
@@ -733,7 +735,7 @@ private fun RecentCompletedCard(
                             Text(
                                 text = book.author,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -747,7 +749,7 @@ private fun RecentCompletedCard(
                         Text(
                             text = dateFormat.format(Date(date)),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = TextSize.Caption
                         )
                     }
@@ -801,13 +803,13 @@ private fun CompletedGridCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
                 text = "완독 리스트",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 letterSpacing = 0.5.sp
             )
             Spacer(modifier = Modifier.height(14.dp))

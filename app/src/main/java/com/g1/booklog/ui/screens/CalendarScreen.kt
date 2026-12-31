@@ -113,7 +113,7 @@ fun CalendarScreen(viewModel: BookViewModel) {
                                     Text(
                                         book.author,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -191,7 +191,7 @@ fun CalendarScreen(viewModel: BookViewModel) {
                         color = when (idx) {
                             0    -> MaterialTheme.colorScheme.error
                             6    -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
                 }

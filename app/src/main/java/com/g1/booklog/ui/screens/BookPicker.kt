@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.fieldColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -75,6 +76,7 @@ internal fun BookPickerSheet(
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.75f).imePadding()) {
             Text("어느 책의 문장인가요?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
             OutlinedTextField(
+                colors = fieldColors(),
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text("제목이나 지은이") },
@@ -97,7 +99,7 @@ internal fun BookPickerSheet(
                             if (note.isNotEmpty()) Text(
                                 note.joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -117,7 +119,7 @@ internal fun BookPickerSheet(
                 } else if (shown.isEmpty()) item {
                     Text(
                         if (books.isEmpty()) "책장이 비어 있어요. 책을 먼저 추가해 주세요." else "찾는 책이 책장에 없어요.",
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp)
                     )
                 }

@@ -1,5 +1,6 @@
 package com.g1.booklog.navigation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,7 +73,10 @@ fun BookLogNavGraph(
 
     when (authState) {
         is AuthState.Loading -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
                 CircularProgressIndicator()
             }
         }
@@ -253,8 +257,8 @@ private fun BottomNavBar(
     ) {
         val itemColors = NavigationBarItemDefaults.colors(
             selectedIconColor = MaterialTheme.colorScheme.primary,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            indicatorColor = MaterialTheme.colorScheme.primaryContainer
         )
         NavigationBarItem(
             selected = currentRoute == Screen.Home.route,
@@ -300,8 +304,8 @@ private fun NavigationRailBar(
     ) {
         val itemColors = NavigationRailItemDefaults.colors(
             selectedIconColor = MaterialTheme.colorScheme.primary,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            indicatorColor = MaterialTheme.colorScheme.primaryContainer
         )
         Spacer(Modifier.weight(1f))
         NavigationRailItem(

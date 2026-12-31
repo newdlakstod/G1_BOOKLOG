@@ -1,5 +1,6 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.ui.theme.Oat
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -83,7 +84,7 @@ internal fun BookFrame(snapped: Boolean, modifier: Modifier = Modifier) {
     val snap by animateFloatAsState(
         if (snapped) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "snap"
     )
-    val color = if (snapped) MaterialTheme.colorScheme.primaryContainer else Color.White
+    val color = if (snapped) Oat else Color.White
     Canvas(modifier.fillMaxSize()) {
         val inset = 20.dp.toPx() + (1f - open.value) * 56.dp.toPx() +
             breath * 4.dp.toPx() * (1f - snap) + snap * 18.dp.toPx()

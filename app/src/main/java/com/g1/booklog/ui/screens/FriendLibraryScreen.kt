@@ -1,12 +1,11 @@
 package com.g1.booklog.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import com.g1.booklog.ui.theme.TextSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import com.g1.booklog.ui.theme.AccentPeach
-import com.g1.booklog.ui.theme.Secondary as NavyColor
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -67,9 +66,9 @@ fun FriendLibraryScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.primary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.primary
                 )
             )
         }
@@ -82,7 +81,7 @@ fun FriendLibraryScreen(
                 Text(
                     text = "완독한 책이 없습니다",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         } else {
@@ -114,7 +113,7 @@ fun FriendLibraryScreen(
                         Text(
                             text = "완독한 책이 없습니다",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 24.dp).fillMaxWidth(),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
@@ -143,17 +142,17 @@ private fun ReadingComparisonCard(
     val myFraction = myCount.toFloat() / total
     val friendFraction = friendCount.toFloat() / total
 
-    // 이기는 쪽 = AccentPeach(붉은 톤), 지는 쪽 = Navy, 동점 = 둘 다 Primary
+    // 이기는 쪽 = 포레스트, 지는 쪽 = 오트(글자용), 동점 = 포레스트와 세이지
     val myWinning = myCount > friendCount
     val friendWinning = friendCount > myCount
     val myMainColor = when {
-        myWinning -> AccentPeach
-        friendWinning -> NavyColor
+        myWinning -> MaterialTheme.colorScheme.primary
+        friendWinning -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.primary
     }
     val friendMainColor = when {
-        friendWinning -> AccentPeach
-        myWinning -> NavyColor
+        friendWinning -> MaterialTheme.colorScheme.primary
+        myWinning -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.secondary
     }
 
@@ -174,7 +173,7 @@ private fun ReadingComparisonCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -341,7 +340,7 @@ private fun FriendBookCard(book: Book) {
         Text(
             text = book.author,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
