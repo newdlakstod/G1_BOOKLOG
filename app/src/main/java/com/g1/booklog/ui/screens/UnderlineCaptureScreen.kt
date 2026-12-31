@@ -615,16 +615,19 @@ private fun PhotoCanvas(
                 }
             }
         }
-        // 방금 고른 글에 형광펜이 왼쪽에서 오른쪽으로 칠해진다
+        // 글을 찾기 전에 그은 줄은, 글을 찾으면 형광펜이 왼쪽에서 오른쪽으로 칠해진다.
+        // 글 위에 그은 줄은 긋는 동안 이미 칠해졌으므로 다시 칠하지 않는다
+        var painted by remember(bitmap) { mutableStateOf(false) }
         val inkOf = active?.range
         val ink = remember(bitmap) { Animatable(1f) }
         var inked by remember(bitmap) { mutableStateOf(collected.map { it.range }) }
         LaunchedEffect(inkOf) {
-            if (inkOf != null && inkOf !in inked) {
+            if (inkOf != null && inkOf !in inked && !painted) {
                 ink.snapTo(0f)
                 inked = collected.map { it.range }
                 ink.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
             } else inked = collected.map { it.range }
+            painted = false
         }
         val gripPop = remember(bitmap) { Animatable(1f) }
         LaunchedEffect(inkOf) {
@@ -726,6 +729,7 @@ private fun PhotoCanvas(
                         }
                         val result = picked
                         val words = latestText
+                        painted = !transforming && moved && words != null
                         if (!transforming) when {
                             words == null -> if (moved) waiting += stroke.map(::toPage)
                             !moved -> latestTap(words.wordAt(toPage(down.position)))
@@ -742,7 +746,7 @@ private fun PhotoCanvas(
             val scale = fit * zoom
             fun DrawScope.drawPage() = withTransform({ translate(o.x, o.y); scale(scale, scale, Offset.Zero) }) {
                 drawImage(image)
-                waiting.forEach { drawPath(pathOf(it), pickColor.copy(alpha = 0.7f), style = Stroke(3.dp.toPx() / scale, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+                waiting.forEach { drawPath(pathOf(it), Oat, style = Stroke(3.dp.toPx() / scale, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
                 if (text != null) collected.forEach { item ->
                     if (!(resizing && item == active)) drawMarks(
                         text, item.range, Oat,
@@ -750,7 +754,7 @@ private fun PhotoCanvas(
                         progress = if (item == active) ink.value else 1f
                     )
                 }
-                if (text != null) picked?.let { drawMarks(text, it, pickColor, 0.32f) }
+                if (text != null) picked?.let { drawMarks(text, it, Oat, 0.42f) }
             }
             drawPage()
 
@@ -758,17 +762,18 @@ private fun PhotoCanvas(
                 val range = if (resizing) picked ?: active.range else active.range
                 Grip.entries.forEach { grip ->
                     val c = gripAt(text, range, grip)
-                    drawCircle(rimColor, 9.dp.toPx() * gripPop.value, c)
-                    drawCircle(pickColor, 7.dp.toPx() * gripPop.value, c)
+                    drawCircle(rimColor, 5.5.dp.toPx() * gripPop.value, c)
+                    drawCircle(pickColor, 4.dp.toPx() * gripPop.value, c)
                 }
             }
-            if (stroke.size >= 2) {
+            // 글을 아직 못 찾았을 때만 손가락이 지나간 자리를 보여 준다. 찾은 뒤에는 고른 글이 바로 칠해진다
+            if (text == null && stroke.size >= 2) {
                 val path = Path().apply {
                     moveTo(stroke[0].x, stroke[0].y)
                     for (i in 1 until stroke.size) lineTo(stroke[i].x, stroke[i].y)
                 }
                 drawPath(
-                    path, pickColor.copy(alpha = 0.7f),
+                    path, Oat,
                     style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
             }
