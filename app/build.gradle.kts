@@ -14,8 +14,8 @@ android {
         applicationId = "com.g1.booklog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1322
-        versionName = "1.3.22"
+        versionCode = 1323
+        versionName = "1.3.23"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
