@@ -41,7 +41,8 @@ object PageReader {
         pagesDir(context).listFiles()?.forEach { it.delete() }
     }
 
-    suspend fun load(context: Context, uri: Uri): Bitmap = withContext(Dispatchers.IO) {
+    /** 사진을 바로 세워 연다. [turns]는 손으로 더 돌린 횟수로, 한 번에 시계 방향 90도다 */
+    suspend fun load(context: Context, uri: Uri, turns: Int = 0): Bitmap = withContext(Dispatchers.IO) {
         fun open() = context.contentResolver.openInputStream(uri) ?: throw IOException("사진을 열 수 없습니다")
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -62,10 +63,10 @@ object PageReader {
                     else -> 0f
                 }
             }
-        } catch (_: IOException) { 0f }
+        } catch (_: IOException) { 0f } + turns % 4 * 90f
 
         val scale = minOf(1f, MAX_SIDE.toFloat() / maxOf(raw.width, raw.height))
-        if (degrees == 0f && scale == 1f) raw
+        if (degrees % 360f == 0f && scale == 1f) raw
         else Bitmap.createBitmap(
             raw, 0, 0, raw.width, raw.height,
             Matrix().apply { postScale(scale, scale); postRotate(degrees) }, true

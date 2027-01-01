@@ -84,7 +84,7 @@ private sealed interface PageState {
     /** 사진을 여는 중 */
     data object Opening : PageState
     /** 사진은 열렸고, [text]는 뒤에서 읽는 동안 null이다 */
-    class Open(val bitmap: Bitmap, val text: PageText? = null) : PageState
+    class Open(val bitmap: Bitmap, val text: PageText? = null, /** 다 읽었지만 글자가 없다 */ val unread: Boolean = false) : PageState
     class Failed(val message: String, val canRetry: Boolean = false) : PageState
 }
 
@@ -101,15 +101,19 @@ fun UnderlineCaptureScreen(
     onClose: () -> Unit,
     /** 책 상세에서 열었으면 그 책 */
     startBookId: Long? = null,
+    /** 떠 있는 동안 위젯에서 다른 책을 눌렀으면 그 책. 이미 그은 문장이 있으면 바꾸지 않는다 */
+    switchTo: Long? = null,
+    onSwitched: () -> Unit = {},
     /** 책장에 없는 제목을 바로 넣고 새 id를 돌려준다. null이면 고르기만 한다. */
     onAddBook: ((String) -> Long)? = null
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("underline", Context.MODE_PRIVATE) }
     var chosenBook by rememberSaveable { mutableStateOf(startBookId) }
-    // 고르지 않았으면 지난번에 담은 책, 그것도 없으면 하나뿐인 읽는 중인 책
-    val book = books.firstOrNull { it.id == chosenBook }
-        ?: books.firstOrNull { it.id == prefs.getLong(LAST_BOOK, -1) }
+    // 고르지 않았으면 지난번에 담은 책, 그것도 없으면 하나뿐인 읽는 중인 책.
+    // 고른 책이 목록에 없으면 엉뚱한 책에 담지 않도록 비워 두고 다시 고르게 한다
+    val book = if (chosenBook != null) books.firstOrNull { it.id == chosenBook }
+        else books.firstOrNull { it.id == prefs.getLong(LAST_BOOK, -1) }
         ?: books.singleOrNull { it.reading }
     var pickingBook by remember { mutableStateOf(false) }
     // null이면 촬영 화면. 갤러리에 다녀오는 동안 앱이 정리돼도 고른 사진을 이어서 연다
@@ -118,6 +122,8 @@ fun UnderlineCaptureScreen(
 
     var page by remember { mutableStateOf<PageState>(PageState.Opening) }
     var attempt by remember { mutableIntStateOf(0) }
+    // 옆으로 찍힌 사진을 시계 방향으로 90도씩 돌린 횟수
+    var turns by rememberSaveable { mutableIntStateOf(0) }
     var reviewing by remember { mutableStateOf(false) }
     var collected by remember(photoUri) { mutableStateOf(emptyList<Collected>()) }
     var savedCount by rememberSaveable { mutableIntStateOf(0) }
@@ -126,9 +132,21 @@ fun UnderlineCaptureScreen(
     // 사진에서 읽은 쪽수 대신 손으로 적은 쪽수. null이면 읽은 값을 쓴다
     var typedPage by remember(photoUri) { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(switchTo) {
+        if (switchTo == null) return@LaunchedEffect
+        if (collected.isEmpty()) chosenBook = switchTo
+        onSwitched()
+    }
+
     fun open(uri: Uri?) {
         page = PageState.Opening
         photoUri = uri
+        turns = 0
+    }
+    /** 사진을 돌리고 글자를 다시 읽는다. 돌리기 전의 글이 새 사진에 남지 않게 먼저 비운다 */
+    fun rotate() {
+        page = (page as? PageState.Open)?.let { PageState.Open(it.bitmap) } ?: return
+        turns++
     }
     fun openCamera() = open(null)
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -165,12 +183,13 @@ fun UnderlineCaptureScreen(
         try { PageReader.prepare(context); PageReader.warmUp() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
     DisposableEffect(Unit) { onDispose { PageReader.release() } }
-    LaunchedEffect(photoUri, attempt) {
+    LaunchedEffect(photoUri, attempt, turns) {
         val uri = photoUri ?: return@LaunchedEffect
-        page = PageState.Opening
+        // 돌리는 동안에는 보던 사진을 그대로 둔다
+        if (page !is PageState.Open) page = PageState.Opening
         reviewing = false
         page = try {
-            val bitmap = PageReader.load(context, uri)
+            val bitmap = PageReader.load(context, uri, turns)
             // 글자를 읽는 동안에도 바로 그을 수 있게 사진부터 보여 준다
             page = PageState.Open(bitmap)
             val ready = try {
@@ -181,7 +200,8 @@ fun UnderlineCaptureScreen(
             if (!ready) PageState.Failed("글자 인식을 준비하지 못했어요.\n인터넷 연결을 확인하고 다시 시도해 주세요.", canRetry = true)
             else {
                 val text = PageReader.read(bitmap)
-                if (text.isEmpty) PageState.Failed("글자를 찾지 못했어요.\n밝은 곳에서 책을 펴고 다시 찍어 주세요.")
+                // 옆으로 찍혀서 못 읽었을 수 있으니 사진을 보여 주고 돌릴 수 있게 한다
+                if (text.isEmpty) PageState.Open(bitmap, unread = true)
                 else PageState.Open(bitmap, text)
             }
         } catch (e: CancellationException) {
@@ -297,6 +317,8 @@ fun UnderlineCaptureScreen(
                     UnderlinePage(
                         bitmap = open.bitmap,
                         text = open.text,
+                        unread = open.unread,
+                        onRotate = { rotate() },
                         collected = collected,
                         onCollectedChange = { collected = it },
                         onNext = { reviewing = true },
@@ -366,7 +388,10 @@ internal fun UnderlinePage(
     collected: List<Collected>,
     onCollectedChange: (List<Collected>) -> Unit,
     onNext: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 사진에서 글자를 하나도 찾지 못했다 */
+    unread: Boolean = false,
+    onRotate: () -> Unit = {}
 ) {
     var active by remember(bitmap) { mutableStateOf<IntRange?>(null) }
     var drawing by remember(bitmap) { mutableStateOf<IntRange?>(null) }
@@ -398,9 +423,9 @@ internal fun UnderlinePage(
     }
     // 보통은 금방 끝난다. 모델을 처음 내려받는 때처럼 오래 걸릴 때만 까닭을 알린다
     var slow by remember(bitmap) { mutableStateOf(false) }
-    LaunchedEffect(text == null) {
+    LaunchedEffect(text == null && !unread) {
         slow = false
-        if (text == null) { delay(3000); slow = true }
+        if (text == null && !unread) { delay(3000); slow = true }
     }
 
     Column(modifier) {
@@ -433,6 +458,7 @@ internal fun UnderlinePage(
             val quoting = text != null && (preview != null || activeItem != null)
             Text(
                 text = when {
+                    unread -> "글자를 찾지 못했어요. 옆으로 찍혔다면 사진을 돌리고, 아니면 밝은 곳에서 다시 찍어 주세요."
                     text == null -> when {
                         slow -> "글자를 읽고 있어요. 처음 한 번은 인터넷으로 준비하느라 조금 걸려요."
                         waiting.isEmpty() -> "글자 아래에 밑줄을 그어 보세요.\n두 손가락으로 확대하고 옮길 수 있어요."
@@ -453,6 +479,12 @@ internal fun UnderlinePage(
                 modifier = Modifier.fillMaxWidth().height(66.dp).padding(top = 14.dp)
             )
             Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                // 문장을 모은 뒤에 돌리면 그은 자리를 잃으므로 긋기 전에만 보인다
+                if (collected.isEmpty() && preview == null) TextButton(onClick = onRotate) {
+                    Icon(BookIcons.Rotate, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("사진 돌리기")
+                }
                 if (text != null && activeItem != null && preview == null) {
                     val sentence = text.expandToSentence(activeItem.range)
                     if (activeItem.edited == null && sentence != activeItem.range) {

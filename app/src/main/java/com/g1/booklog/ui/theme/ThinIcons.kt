@@ -65,6 +65,7 @@ object BookIcons {
     val Drag by lineIcon("M4 9h16 M4 15h16", stroke = 2f)
     val Edit by lineIcon("M4 20h4L18.500 9.500a2.800 2.800 0 0 0-4-4L4 16z M13.500 6.500l4 4")
     val Undo by lineIcon("M9 14l-4-4 4-4 M5 10h11a4 4 0 1 1 0 8h-1")
+    val Rotate by lineIcon("M19.950 11a8 8 0 1 0-.5 4 M19.950 20v-5h-5")
     val CheckCircle by lineIcon("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M9 12l2 2 4-4")
     val Camera by lineIcon("M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2 M12 10a3 3 0 1 0 0 6a3 3 0 1 0 0-6z")
     val Photo by lineIcon("M15 8h.01 M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z M3 16l5-5c.93-.9 2.070-.9 3 0l5 5 M14 14l1-1c.93-.9 2.070-.9 3 0l3 3")
