@@ -1,5 +1,8 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.R
+import androidx.compose.ui.res.painterResource
+import com.g1.booklog.data.model.Sentence
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.g1.booklog.ui.components.*
@@ -38,11 +41,19 @@ enum class NoteSortOrder(val label: String) {
 fun ReadingNoteScreen(
     viewModel: BookViewModel,
     onBookClick: (Long) -> Unit,
-    onCapture: () -> Unit = {}
+    onCapture: () -> Unit = {},
+    onSentences: () -> Unit = {},
+    onCaptureSentence: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val sentences by viewModel.sentences.collectAsState()
     var sortOrder by remember { mutableStateOf(NoteSortOrder.UPDATED) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
+    if (writing) SentenceDialog(
+        Sentence(text = ""), onSave = { viewModel.saveSentence(it); writing = false },
+        onDelete = {}, onDismiss = { writing = false }
+    )
 
     val noteBooks = remember(uiState.allBooks, sortOrder) {
         val filtered = uiState.allBooks.filter { it.rating > 0f || it.review.isNotBlank() || it.highlights.isNotBlank() }
@@ -111,11 +122,17 @@ fun ReadingNoteScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
+        val entrance = rememberEntrance()
+        Column(Modifier.fillMaxSize().padding(paddingValues)) {
+        // 책 노트와 따로, 정렬이나 스크롤과 상관없이 늘 맨 위에 둔다
+        SentencesCard(
+            sentences, onOpen = onSentences, onCapture = onCaptureSentence,
+            onWrite = { writing = true },
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp).riseIn(entrance, 0)
+        )
         if (noteBooks.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
@@ -135,16 +152,56 @@ fun ReadingNoteScreen(
                 }
             }
         } else {
-            val entrance = rememberEntrance()
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 itemsIndexed(noteBooks, key = { _, book -> book.id }) { index, book ->
-                    NoteCard(book, onClick = { onBookClick(book.id) }, modifier = Modifier.riseIn(entrance, index))
+                    NoteCard(book, onClick = { onBookClick(book.id) }, modifier = Modifier.riseIn(entrance, index + 1))
+                }
+            }
+        }
+        }
+    }
+}
+
+/** 나만의 문장 모으기. 누르면 모은 문장을 보고, 아래 단추로 바로 찍거나 적는다 */
+@Composable
+private fun SentencesCard(
+    sentences: List<Sentence>,
+    onOpen: () -> Unit,
+    onCapture: () -> Unit,
+    onWrite: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    Card(
+        onClick = onOpen,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(painterResource(R.drawable.quote_mark), null, tint = ink, modifier = Modifier.size(34.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("나만의 문장 모으기", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = ink)
+                    Text(
+                        sentences.firstOrNull()?.text ?: "책이 아니어도 마음에 남은 글을 모아 보세요",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = if (sentences.isEmpty()) FontFamily.Default else FontFamily.Serif,
+                        color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (sentences.isNotEmpty()) Text("${sentences.size}개", style = MaterialTheme.typography.labelMedium, color = ink)
+            }
+            Row {
+                TextButton(onClick = onCapture) {
+                    Icon(BookIcons.Camera, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("찍기")
+                }
+                TextButton(onClick = onWrite) {
+                    Icon(BookIcons.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("적기")
                 }
             }
         }

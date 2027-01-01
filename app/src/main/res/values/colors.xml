@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ivory">#F5F0E7</color>
+    <color name="forest">#174934</color>
+    <color name="oat">#D4BD94</color>
 </resources>

@@ -1,5 +1,9 @@
 package com.g1.booklog.ui.screens
 
+import com.g1.booklog.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
+import com.g1.booklog.data.model.OWN_SENTENCES
 import com.g1.booklog.ui.theme.fieldColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,8 +40,17 @@ data class ShelfBook(
     val reading: Boolean = false
 )
 
+/** 책 없이 담을 자리. 책 목록에 함께 넣으면 책처럼 고를 수 있다 */
+internal val ownSentences = ShelfBook(OWN_SENTENCES, "나만의 문장", "책 없이 모으기")
+
 @Composable
 internal fun ShelfCover(book: ShelfBook, modifier: Modifier = Modifier) {
+    if (book.id == OWN_SENTENCES) {
+        Box(modifier.clip(RoundedCornerShape(4.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.quote_mark), null, Modifier.fillMaxWidth().aspectRatio(1f))
+        }
+        return
+    }
     Box(
         modifier.clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.primary),
         contentAlignment = Alignment.Center
@@ -59,67 +72,80 @@ internal fun BookPickerSheet(
     onDismiss: () -> Unit,
     onAddBook: ((String) -> Unit)? = null
 ) {
-    var query by remember { mutableStateOf("") }
-    val shown = remember(books, query) {
-        val q = query.trim()
-        books.filter { q.isEmpty() || it.title.contains(q, true) || it.author.contains(q, true) }
-            .sortedByDescending { it.reading }
-    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.75f).imePadding()) {
-            Text("어느 책의 문장인가요?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
-            OutlinedTextField(
-                colors = fieldColors(),
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("제목이나 지은이") },
-                leadingIcon = { Icon(BookIcons.Search, null) },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
-            )
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(shown, key = { it.id }) { book ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onPick(book.id) }.padding(horizontal = 20.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        ShelfCover(book, Modifier.size(38.dp, 54.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(book.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val note = listOfNotNull("읽는 중".takeIf { book.reading }, book.author.ifBlank { null })
-                            if (note.isNotEmpty()) Text(
-                                note.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (book.id == chosen) Icon(BookIcons.Check, "고른 책", tint = MaterialTheme.colorScheme.primary)
+        BookPickerList("어디에 담을까요?", books, chosen, onPick, Modifier.fillMaxWidth().fillMaxHeight(0.75f).imePadding(), onAddBook)
+    }
+}
+
+/** 찾아서 한 권을 고르는 목록 */
+@Composable
+internal fun BookPickerList(
+    title: String,
+    books: List<ShelfBook>,
+    chosen: Long?,
+    onPick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    onAddBook: ((String) -> Unit)? = null
+) {
+    var query by remember { mutableStateOf("") }
+    val shown = remember(books, query) {
+        val q = query.trim()
+        books.filter { q.isEmpty() || it.title.contains(q, true) || it.author.contains(q, true) }
+            .sortedByDescending { if (it.id == OWN_SENTENCES) 2 else if (it.reading) 1 else 0 }
+    }
+    Column(modifier) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
+        OutlinedTextField(
+            colors = fieldColors(),
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("제목이나 지은이") },
+            leadingIcon = { Icon(BookIcons.Search, null) },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
+        )
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(shown, key = { it.id }) { book ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onPick(book.id) }.padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ShelfCover(book, Modifier.size(38.dp, 54.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(book.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val note = listOfNotNull("읽는 중".takeIf { book.reading }, book.author.ifBlank { null })
+                        if (note.isNotEmpty()) Text(
+                            note.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
                     }
+                    if (book.id == chosen) Icon(BookIcons.Check, "고른 책", tint = MaterialTheme.colorScheme.primary)
                 }
-                val title = query.trim()
-                if (onAddBook != null && title.isNotEmpty() && books.none { it.title == title }) item {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onAddBook(title) }.padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Icon(BookIcons.Add, null, tint = MaterialTheme.colorScheme.primary)
-                        Text("'$title' 책 새로 넣기", color = MaterialTheme.colorScheme.primary)
-                    }
-                } else if (shown.isEmpty()) item {
-                    Text(
-                        if (books.isEmpty()) "책장이 비어 있어요. 책을 먼저 추가해 주세요." else "찾는 책이 책장에 없어요.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(20.dp)
-                    )
+            }
+            val typed = query.trim()
+            if (onAddBook != null && typed.isNotEmpty() && books.none { it.title == typed }) item {
+                Row(
+                    Modifier.fillMaxWidth().clickable { onAddBook(typed) }.padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(BookIcons.Add, null, tint = MaterialTheme.colorScheme.primary)
+                    Text("'$typed' 책 새로 넣기", color = MaterialTheme.colorScheme.primary)
                 }
+            } else if (shown.isEmpty()) item {
+                Text(
+                    if (books.isEmpty()) "책장이 비어 있어요. 책을 먼저 추가해 주세요." else "찾는 책이 책장에 없어요.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(20.dp)
+                )
             }
         }
     }

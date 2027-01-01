@@ -1,5 +1,8 @@
 package com.g1.booklog.data.repository
 
+import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.DocumentSnapshot
+import com.g1.booklog.data.model.Sentence
 import android.content.Context
 import android.net.Uri
 import com.g1.booklog.data.model.Book
@@ -42,6 +45,8 @@ data class FriendRequest(
     fun visibleName() = fromNickname.ifBlank { fromDisplayName.ifBlank { fromEmail } }
 }
 
+private const val INDEX_DOC = "_index"
+private const val SENTENCES_DOC = "_sentences"
 private const val CLOUDINARY_CLOUD_NAME = "davu2oxxc"
 private const val CLOUDINARY_UPLOAD_PRESET = "saomgqjf"
 
@@ -161,20 +166,57 @@ class FirebaseRepository {
         return url
     }
 
-    suspend fun uploadBooks(books: List<Book>) {
+    /**
+     * 클라우드를 이 기기의 책과 나만의 문장에 맞춘다. 지난해 책은 한 번 올린 뒤로 고쳤을 때만 다시 올린다.
+     * [full]이면 지난번 목록을 믿지 않고 모두 다시 올린다.
+     */
+    suspend fun uploadBooks(books: List<Book>, sentences: List<Sentence>, full: Boolean = false) {
         val uid = currentUid ?: return
         val col = booksCol(uid)
+        // 오래된 목록으로 고르지 않도록 서버에서만 읽는다
+        val before = if (full) null else col.document(INDEX_DOC).get(Source.SERVER).await().toBackupIndex()
+        val stored = if (before != null) emptySet()
+            else col.get(Source.SERVER).await().documents.map { it.id }.toSet() - INDEX_DOC - SENTENCES_DOC
+        val plan = planBackup(books, before, stored)
         val batch = db.batch()
-        col.get().await().documents.forEach { batch.delete(it.reference) }
-        books.forEach { book ->
-            batch.set(col.document(book.id.toString()), bookToMap(book))
-        }
+        plan.delete.forEach { batch.delete(col.document(it)) }
+        plan.write.forEach { (name, book) -> batch.set(col.document(name), bookToMap(book)) }
+        // 아래 두 문서는 제목이 없어 책을 읽는 쪽에서는 건너뛴다
+        batch.set(col.document(SENTENCES_DOC), mapOf("sentences" to sentences.map {
+            mapOf("text" to it.text, "page" to it.page, "createdAt" to it.createdAt)
+        }))
+        batch.set(col.document(INDEX_DOC), mapOf("active" to plan.index.active.toList(), "archived" to plan.index.archived))
         batch.commit().await()
+    }
+
+    /** 목록이 없거나 모양이 다르면 null */
+    private fun DocumentSnapshot.toBackupIndex(): BackupIndex? {
+        val active = get("active") as? List<*> ?: return null
+        val archived = get("archived") as? Map<*, *> ?: return null
+        return BackupIndex(
+            active.filterIsInstance<String>().toSet(),
+            archived.entries.mapNotNull { (name, time) -> (name as? String)?.let { n -> (time as? Long)?.let { n to it } } }.toMap()
+        )
     }
 
     suspend fun downloadBooks(): List<Book> {
         val uid = currentUid ?: return emptyList()
-        return booksCol(uid).get().await().documents.mapNotNull { mapToBook(it.data) }
+        // 인터넷이 없을 때 빈 목록을 받아 이 기기의 책을 덮지 않도록 서버에서만 읽는다
+        return booksCol(uid).get(Source.SERVER).await().documents.mapNotNull { mapToBook(it.data) }
+    }
+
+    /** 아직 올린 적이 없으면 null */
+    suspend fun downloadSentences(): List<Sentence>? {
+        val uid = currentUid ?: return null
+        val stored = booksCol(uid).document(SENTENCES_DOC).get(Source.SERVER).await().get("sentences") as? List<*> ?: return null
+        return stored.mapNotNull { entry ->
+            val data = entry as? Map<*, *> ?: return@mapNotNull null
+            Sentence(
+                text = data["text"] as? String ?: return@mapNotNull null,
+                page = (data["page"] as? Long)?.toInt(),
+                createdAt = data["createdAt"] as? Long ?: System.currentTimeMillis()
+            )
+        }
     }
 
     fun friendsFlow(): Flow<List<FriendInfo>> = callbackFlow {

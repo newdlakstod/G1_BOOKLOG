@@ -1,5 +1,7 @@
 package com.g1.booklog.data.repository
 
+import com.g1.booklog.data.database.dao.SentenceDao
+import com.g1.booklog.data.model.Sentence
 import com.g1.booklog.data.database.dao.BookDao
 import com.g1.booklog.data.database.dao.ReadingRecordDao
 import com.g1.booklog.data.model.Book
@@ -10,10 +12,17 @@ import java.util.Calendar
 
 class BookRepository(
     private val bookDao: BookDao,
-    private val recordDao: ReadingRecordDao
+    private val recordDao: ReadingRecordDao,
+    private val sentenceDao: SentenceDao
 ) {
     val allBooks: Flow<List<Book>> = bookDao.getAllBooks()
     val allBooksIncludingArchived: Flow<List<Book>> = bookDao.getAllBooksIncludingArchived()
+
+    val sentences: Flow<List<Sentence>> = sentenceDao.getAll()
+
+    suspend fun saveSentences(sentences: List<Sentence>) = sentenceDao.save(sentences)
+    suspend fun deleteSentence(sentence: Sentence) = sentenceDao.delete(sentence)
+    suspend fun replaceAllSentences(sentences: List<Sentence>) = sentenceDao.replaceAll(sentences)
 
     fun getBooksByStatus(status: ReadingStatus) = bookDao.getBooksByStatus(status)
     fun getBookById(id: Long) = bookDao.getBookById(id)
@@ -38,8 +47,9 @@ class BookRepository(
     suspend fun deleteBook(book: Book) = bookDao.deleteBook(book)
 
     suspend fun replaceAllBooks(books: List<Book>) {
-        bookDao.deleteAllBooks()
-        books.forEach { bookDao.insertBook(it) }
+        bookDao.replaceAllBooks(books)
+        // 지난해 책이라는 표시는 클라우드에 없으므로 바로 다시 나눈다
+        archiveOldCompletedBooks()
     }
 
     suspend fun archiveOldCompletedBooks() {

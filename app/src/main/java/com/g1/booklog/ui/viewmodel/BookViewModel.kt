@@ -1,5 +1,7 @@
 package com.g1.booklog.ui.viewmodel
 
+import com.g1.booklog.data.model.OWN_SENTENCES
+import com.g1.booklog.data.model.Sentence
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -249,8 +251,18 @@ class BookViewModel(
         repository.updateBook(book)
     }
 
-    /** 필사만 바로 저장한다. 상세 화면에서 편집 중인 다른 값은 건드리지 않는다. */
+    val sentences: StateFlow<List<Sentence>> = repository.sentences
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun saveSentence(sentence: Sentence) = viewModelScope.launch { repository.saveSentences(listOf(sentence)) }
+    fun deleteSentence(sentence: Sentence) = viewModelScope.launch { repository.deleteSentence(sentence) }
+
+    /** 필사만 바로 저장한다. 상세 화면에서 편집 중인 다른 값은 건드리지 않는다. 책이 [OWN_SENTENCES]면 나만의 문장에 담는다 */
     fun appendHighlights(bookId: Long, sentences: List<Highlight>) = viewModelScope.launch {
+        if (bookId == OWN_SENTENCES) {
+            repository.saveSentences(sentences.map { Sentence(text = it.text, page = it.page) })
+            return@launch
+        }
         val book = repository.getBookById(bookId).first() ?: return@launch
         repository.updateBook(book.copy(highlights = encodeHighlights(parseHighlights(book.highlights) + sentences)))
     }
@@ -301,7 +313,7 @@ class BookViewModel(
         _syncState.value = "업로드 중..."
         try {
             val books = repository.allBooksIncludingArchived.first()
-            firebaseRepo.uploadBooks(books)
+            firebaseRepo.uploadBooks(books, repository.sentences.first(), full = true)
             _syncState.value = "업로드 완료 (${books.size}권)"
         } catch (e: Exception) {
             _syncState.value = "업로드 실패: ${e.localizedMessage}"
@@ -313,6 +325,7 @@ class BookViewModel(
         try {
             val books = firebaseRepo.downloadBooks()
             repository.replaceAllBooks(books)
+            firebaseRepo.downloadSentences()?.let { repository.replaceAllSentences(it) }
             _syncState.value = "다운로드 완료 (${books.size}권)"
         } catch (e: Exception) {
             _syncState.value = "다운로드 실패: ${e.localizedMessage}"
@@ -322,7 +335,9 @@ class BookViewModel(
     fun autoBackup() = viewModelScope.launch {
         try {
             val books = repository.allBooksIncludingArchived.first()
-            firebaseRepo.uploadBooks(books)
+            val sentences = repository.sentences.first()
+            // 아직 되살리지 않은 빈 기기가 클라우드를 지우지 않게 한다
+            if (books.isNotEmpty() || sentences.isNotEmpty()) firebaseRepo.uploadBooks(books, sentences)
         } catch (_: Exception) {}
     }
 
@@ -330,6 +345,7 @@ class BookViewModel(
         try {
             val books = firebaseRepo.downloadBooks()
             if (books.isNotEmpty()) repository.replaceAllBooks(books)
+            firebaseRepo.downloadSentences()?.let { repository.replaceAllSentences(it) }
         } catch (_: Exception) {}
     }
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 나만의 문장 표시. 사용자가 준 그림의 모양과 색을 그대로 따랐다 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="1254" android:viewportHeight="1254">
+    <path
+        android:fillColor="#03412D"
+        android:pathData="M309 225L450 225 310 443 415 443 415 624 165 624 165 437z M586 225L727 225 587 443 693 443 693 624 441 624 441 437z M559 663L811 663 811 841 663 1053 528 1053 664 842 559 842z M839 663L1089 663 1089 841 940 1053 805 1053 941 842 839 842z" />
+</vector>

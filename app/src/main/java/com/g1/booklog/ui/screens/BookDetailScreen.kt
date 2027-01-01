@@ -65,6 +65,13 @@ fun BookDetailScreen(
     var wentToEdit by rememberSaveable { mutableStateOf(false) }
     remember { if (wentToEdit) { edits = null; wentToEdit = false } }
     if (edits == null) bookFromDb?.let { edits = DetailEdits(it) }
+    // 편집을 시작하거나 마지막으로 맞춘 때 저장돼 있던 필사
+    var knownHighlights by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(bookFromDb?.highlights) {
+        val stored = bookFromDb?.highlights ?: return@LaunchedEffect
+        knownHighlights?.let { before -> edits = edits?.withCollected(before, stored) }
+        knownHighlights = stored
+    }
 
     val notices = remember { NoticeState() }
     val scope = rememberCoroutineScope()
@@ -86,6 +93,7 @@ fun BookDetailScreen(
         // 알림이 떠 있을 때 다시 눌러도 두 번 나가지 않게 한다
         saving?.cancel()
         saving = scope.launch {
+            knownHighlights = edited().highlights
             viewModel.updateBook(edited()).join()
             notices.show("저장했어요", edited(), millis = 1500)
             // 알림이 떠 있는 동안 더 쓴 내용이 있으면 다시 묻는다
@@ -137,7 +145,7 @@ fun BookDetailScreen(
         UnderlineCaptureScreen(
             // 지난해 책장으로 옮긴 책은 목록에 없으므로 지금 보는 책을 넣어 준다
             books = remember(uiState.allBooks, book.id) {
-                (listOf(book) + uiState.allBooks.filter { it.id != book.id }).map { it.toShelfBook() }
+                (listOf(book) + uiState.allBooks.filter { it.id != book.id }).map { it.toShelfBook() } + ownSentences
             },
             startBookId = book.id,
             onCollect = { id, sentences ->

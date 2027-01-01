@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">지독한책장</string>
+    <string name="widget_title">책 문장 담기</string>
+    <string name="widget_description">책 표지를 누르면 바로 찍어서 문장을 담아요</string>
+    <string name="widget_book_label">%1$s, 찍어서 문장 담기</string>
+    <string name="widget_own_label">나만의 문장, 찍어서 담기</string>
+    <string name="widget_empty_label">위젯에 놓을 책 고르기</string>
 </resources>

@@ -20,6 +20,10 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE id = :id")
     fun getBookById(id: Long): Flow<Book?>
 
+    /** 클라우드에서 되살리면 id는 바뀌지만 등록한 때는 그대로라, 위젯은 이 값으로 책을 찾는다 */
+    @Query("SELECT * FROM books WHERE createdAt = :createdAt LIMIT 1")
+    suspend fun findByCreatedAt(createdAt: Long): Book?
+
     @Query("SELECT * FROM books WHERE (title LIKE '%' || :query || '%' OR author LIKE '%' || :query || '%') AND archivedYear IS NULL")
     fun searchBooks(query: String): Flow<List<Book>>
 
@@ -70,4 +74,11 @@ interface BookDao {
 
     @Query("DELETE FROM books")
     suspend fun deleteAllBooks()
+
+    /** 도중에 백업이 돌아도 반쯤 바뀐 책장을 보지 않도록 한 번에 바꾼다 */
+    @Transaction
+    suspend fun replaceAllBooks(books: List<Book>) {
+        deleteAllBooks()
+        books.forEach { insertBook(it) }
+    }
 }

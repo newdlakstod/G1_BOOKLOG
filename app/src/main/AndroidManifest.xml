@@ -23,6 +23,29 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".widget.PickWidgetBookActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.BookLog">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widget.BookWidget"
+            android:exported="false"
+            android:label="@string/widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_book" />
+        </receiver>
+
         <!-- 한글 인식 모델은 Google Play 서비스가 내려받는다 -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"

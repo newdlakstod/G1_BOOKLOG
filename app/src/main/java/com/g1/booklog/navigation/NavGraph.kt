@@ -1,5 +1,6 @@
 package com.g1.booklog.navigation
 
+import com.g1.booklog.data.model.OWN_SENTENCES
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.scale
@@ -35,6 +36,11 @@ import com.g1.booklog.ui.viewmodel.AuthViewModel
 import com.g1.booklog.ui.viewmodel.BookViewModel
 import com.g1.booklog.ui.viewmodel.FriendViewModel
 
+private const val NO_BOOK = -1L
+
+/** 위젯에서 들어온 책 찍기 요청. 책을 찾지 못했으면 [bookId]가 null */
+class CaptureRequest(val bookId: Long?)
+
 sealed class Screen(val route: String) {
     object Home         : Screen("home")
     object Library      : Screen("library")
@@ -42,7 +48,11 @@ sealed class Screen(val route: String) {
     object Stats        : Screen("stats")
     object Note         : Screen("note")
     object BookSearch   : Screen("book_search")
-    object Capture      : Screen("capture")
+    object Capture      : Screen("capture?book={book}") {
+        /** 책을 정하지 않으면 [NO_BOOK] */
+        fun createRoute(bookId: Long? = null) = "capture?book=${bookId ?: NO_BOOK}"
+    }
+    object Sentences    : Screen("sentences")
     object AddBook      : Screen("add_book")
     object Profile      : Screen("profile")
     object Friends      : Screen("friends")
@@ -70,7 +80,10 @@ fun BookLogNavGraph(
     authViewModel: AuthViewModel,
     friendViewModel: FriendViewModel,
     darkTheme: Boolean = false,
-    onToggleTheme: () -> Unit = {}
+    onToggleTheme: () -> Unit = {},
+    /** 위젯에서 들어와 책 찍기 화면을 바로 열어야 한다 */
+    captureRequest: CaptureRequest? = null,
+    onCaptureOpened: () -> Unit = {}
 ) {
     val authState by authViewModel.authState.collectAsState()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -99,6 +112,7 @@ fun BookLogNavGraph(
             }
             // 촬영 화면은 상태 표시줄 뒤까지 어둡게 채운다
             var capturingInDetail by remember { mutableStateOf(false) }
+            var captureSwitch by remember { mutableStateOf<Long?>(null) }
             val fullScreen = capturingInDetail || currentRoute == Screen.Capture.route
             // 누른 표지가 책 상세의 표지 자리로 날아간다
             val flight = remember { CoverFlight() }
@@ -143,7 +157,7 @@ fun BookLogNavGraph(
                                 darkTheme   = darkTheme,
                                 onToggleTheme = onToggleTheme,
                                 onProfile   = { navController.navigate(Screen.Profile.route) },
-                                onCapture   = { navController.navigate(Screen.Capture.route) }
+                                onCapture   = { navController.navigate(Screen.Capture.createRoute()) }
                             )
                         }
 
@@ -169,15 +183,31 @@ fun BookLogNavGraph(
                         composable(Screen.Note.route) {
                             ReadingNoteScreen(
                                 viewModel = viewModel,
-                                onCapture = { navController.navigate(Screen.Capture.route) },
-                                onBookClick = openBook
+                                onCapture = { navController.navigate(Screen.Capture.createRoute()) },
+                                onBookClick = openBook,
+                                onSentences = { navController.navigate(Screen.Sentences.route) },
+                                onCaptureSentence = { navController.navigate(Screen.Capture.createRoute(OWN_SENTENCES)) }
                             )
                         }
 
-                        composable(Screen.Capture.route) {
+                        composable(Screen.Sentences.route) {
+                            SentencesScreen(
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() },
+                                onCapture = { navController.navigate(Screen.Capture.createRoute(OWN_SENTENCES)) }
+                            )
+                        }
+
+                        composable(
+                            route = Screen.Capture.route,
+                            arguments = listOf(navArgument("book") { type = NavType.LongType; defaultValue = NO_BOOK })
+                        ) { entry ->
                             val uiState by viewModel.uiState.collectAsState()
                             UnderlineCaptureScreen(
-                                books = remember(uiState.allBooks) { uiState.allBooks.map { it.toShelfBook() } },
+                                books = remember(uiState.allBooks) { uiState.allBooks.map { it.toShelfBook() } + ownSentences },
+                                startBookId = entry.arguments?.getLong("book")?.takeIf { it != NO_BOOK },
+                                switchTo = captureSwitch,
+                                onSwitched = { captureSwitch = null },
                                 onCollect = { id, sentences -> viewModel.appendHighlights(id, sentences) },
                                 onClose = { navController.popBackStack(Screen.Capture.route, inclusive = true) }
                             )
@@ -268,6 +298,17 @@ fun BookLogNavGraph(
             }
             }
             CoverFlightLayer(flight)
+            LaunchedEffect(captureRequest) {
+                val book = (captureRequest ?: return@LaunchedEffect).bookId
+                val now = navController.currentBackStackEntry
+                when {
+                    now?.destination?.route == Screen.Capture.route -> captureSwitch = book
+                    // 책 상세에서 같은 책을 찍는 중이면 그은 문장을 잃지 않게 그대로 둔다
+                    capturingInDetail && (book == null || book == now?.arguments?.getLong("bookId")) -> {}
+                    else -> navController.navigate(Screen.Capture.createRoute(book))
+                }
+                onCaptureOpened()
+            }
             }
         }
     }

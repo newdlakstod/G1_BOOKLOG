@@ -23,6 +23,18 @@ internal data class DetailEdits(
         book.copy(review = review, memo = encodeMemos(memos), highlights = encodeHighlights(highlights))
 }
 
+/**
+ * 이 화면을 열어 둔 사이 다른 곳에서 담은 필사를 더한다. 그대로 두면 저장할 때 새 필사를 덮어쓴다.
+ * 필사는 늘 끝에 붙으므로 [before]에서 [stored]로 늘어난 뒷부분만 가져온다.
+ */
+internal fun DetailEdits.withCollected(before: String, stored: String): DetailEdits {
+    val old = parseHighlights(before)
+    val now = parseHighlights(stored)
+    if (now.size <= old.size || now.take(old.size) != old) return this
+    val added = now.drop(old.size).filter { it !in highlights }
+    return if (added.isEmpty()) this else copy(highlights = highlights.filter { it.text.isNotBlank() } + added)
+}
+
 private fun parseMemos(raw: String): List<String> =
     raw.split(ENTRY_SEP).map { it.substringAfter(DATE_SEP) }.filter { it.isNotBlank() }
 

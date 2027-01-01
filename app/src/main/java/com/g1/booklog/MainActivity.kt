@@ -1,5 +1,11 @@
 package com.g1.booklog
 
+import kotlinx.coroutines.launch
+import com.g1.booklog.widget.BookWidget
+import com.g1.booklog.navigation.CaptureRequest
+import com.g1.booklog.data.model.OWN_SENTENCES
+import androidx.lifecycle.lifecycleScope
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -25,6 +31,24 @@ import java.util.concurrent.TimeUnit
 class MainActivity : ComponentActivity() {
 
     private var bookViewModel: BookViewModel? = null
+
+    /** 위젯을 눌러 들어와 아직 책 찍기 화면을 열지 않았다 */
+    private var captureRequest by mutableStateOf<CaptureRequest?>(null)
+
+    private fun requestCapture(intent: Intent) {
+        if (intent.action != ACTION_CAPTURE) return
+        val key = intent.getLongExtra(EXTRA_BOOK, 0)
+        lifecycleScope.launch {
+            val book = if (key == OWN_SENTENCES) key
+                else BookDatabase.getDatabase(applicationContext).bookDao().findByCreatedAt(key)?.id
+            captureRequest = CaptureRequest(book)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        requestCapture(intent)
+    }
 
     private fun scheduleAutoUpload() {
         val now = Calendar.getInstance()
@@ -53,15 +77,19 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         bookViewModel?.autoBackup()
+        BookWidget.refresh(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 화면을 돌리거나 최근 앱에서 돌아온 때에는 다시 열지 않는다
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) requestCapture(intent)
         scheduleAutoUpload()
 
         val database = BookDatabase.getDatabase(applicationContext)
-        val repository = BookRepository(database.bookDao(), database.readingRecordDao())
+        val repository = BookRepository(database.bookDao(), database.readingRecordDao(), database.sentenceDao())
         val firebaseRepo = FirebaseRepository()
         val prefs = getSharedPreferences("booklog_prefs", MODE_PRIVATE)
         val webClientId = getString(R.string.default_web_client_id)
@@ -91,9 +119,17 @@ class MainActivity : ComponentActivity() {
                     onToggleTheme   = {
                         darkTheme = !darkTheme
                         prefs.edit().putBoolean("dark_theme", darkTheme).apply()
-                    }
+                    },
+                    captureRequest  = captureRequest,
+                    onCaptureOpened = { captureRequest = null }
                 )
             }
         }
+    }
+
+    companion object {
+        const val ACTION_CAPTURE = "com.g1.booklog.CAPTURE"
+        /** 위젯에 놓은 책의 등록한 때, 또는 [OWN_SENTENCES] */
+        const val EXTRA_BOOK = "book"
     }
 }

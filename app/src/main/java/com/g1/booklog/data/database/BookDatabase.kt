@@ -1,5 +1,7 @@
 package com.g1.booklog.data.database
 
+import com.g1.booklog.data.database.dao.SentenceDao
+import com.g1.booklog.data.model.Sentence
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
@@ -48,9 +50,15 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("CREATE TABLE IF NOT EXISTS `sentences` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `text` TEXT NOT NULL, `page` INTEGER, `createdAt` INTEGER NOT NULL)")
+    }
+}
+
 @Database(
-    entities = [Book::class, ReadingRecord::class],
-    version = 4,
+    entities = [Book::class, ReadingRecord::class, Sentence::class],
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -58,6 +66,7 @@ abstract class BookDatabase : RoomDatabase() {
 
     abstract fun bookDao(): BookDao
     abstract fun readingRecordDao(): ReadingRecordDao
+    abstract fun sentenceDao(): SentenceDao
 
     companion object {
         @Volatile
@@ -69,7 +78,7 @@ abstract class BookDatabase : RoomDatabase() {
                     context.applicationContext,
                     BookDatabase::class.java,
                     "booklog_database"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
             }
         }
     }

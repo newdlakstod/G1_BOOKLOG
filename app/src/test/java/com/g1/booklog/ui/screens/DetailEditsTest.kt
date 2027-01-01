@@ -37,4 +37,17 @@ class DetailEditsTest {
     @Test fun `고치지 않았으면 예전 형식의 메모도 바뀐 것으로 보지 않는다`() {
         assertEquals(book.editableValues(), DetailEdits(book).toBook().editableValues())
     }
+
+    @Test fun `다른 곳에서 담은 필사를 편집 중인 값에 더한다`() {
+        fun h(vararg t: String) = t.map { com.g1.booklog.data.model.Highlight(it) }
+        fun s(vararg t: String) = com.g1.booklog.data.model.encodeHighlights(h(*t))
+        val edits = DetailEdits(Book(title = "책", author = "", highlights = s("가"))).copy(highlights = h("가", "편집"))
+        // 새로 담긴 것만 더하고 편집하던 것은 그대로 둔다
+        assertEquals(h("가", "편집", "나"), edits.withCollected(s("가"), s("가", "나")).highlights)
+        // 이미 있는 것, 바뀐 것이 없는 것, 앞부분이 달라진 것은 건드리지 않는다
+        assertEquals(edits, edits.withCollected(s("가"), s("가", "편집")))
+        assertEquals(edits, edits.withCollected(s("가"), s("가")))
+        assertEquals(edits, edits.withCollected(s("가"), s("다", "라")))
+        assertEquals(h("가", "편집", "첫"), edits.withCollected("", s("첫")).highlights)
+    }
 }
