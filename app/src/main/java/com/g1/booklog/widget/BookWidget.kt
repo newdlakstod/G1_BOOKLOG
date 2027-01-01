@@ -8,7 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
-import com.g1.booklog.MainActivity
 import com.g1.booklog.R
 import com.g1.booklog.data.database.BookDatabase
 import com.g1.booklog.data.model.Book
@@ -39,7 +38,7 @@ class BookWidget : AppWidgetProvider() {
 
         private fun prefs(context: Context) = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
 
-        /** 위젯에 놓은 것. 책이면 등록한 때, 나만의 문장이면 [OWN_SENTENCES], 아직 없으면 null */
+        /** 위젯에 놓은 책의 등록한 때. 아직 없으면 null. v1.3.26에서 놓은 나만의 문장은 [OWN_SENTENCES] */
         fun keyOf(context: Context, id: Int): Long? = prefs(context).getLong(id.toString(), 0).takeIf { it != 0L }
 
         suspend fun place(context: Context, id: Int, key: Long) {
@@ -56,30 +55,27 @@ class BookWidget : AppWidgetProvider() {
 
         private suspend fun show(context: Context, id: Int) {
             val key = keyOf(context, id)
+            if (key == OWN_SENTENCES) {
+                AppWidgetManager.getInstance(context).updateAppWidget(id, SentenceWidget.views(context, id))
+                return
+            }
             val book: Book? = key?.takeIf { it > 0 }?.let { BookDatabase.getDatabase(context).bookDao().findByCreatedAt(it) }
             val (cover, label) = when {
-                key == OWN_SENTENCES -> WidgetCover.own(context) to context.getString(R.string.widget_own_label)
                 book != null -> WidgetCover.of(context, book) to context.getString(R.string.widget_book_label, book.title)
                 else -> WidgetCover.empty() to context.getString(R.string.widget_empty_label)
             }
             // 책을 아직 고르지 않았거나 지웠으면 고르는 화면을 연다
-            val open = if (key != null && (key == OWN_SENTENCES || book != null)) {
-                Intent(context, MainActivity::class.java)
-                    .setAction(MainActivity.ACTION_CAPTURE)
-                    .putExtra(MainActivity.EXTRA_BOOK, key)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            } else {
+            val open = if (book != null) openCapture(context, id, book.createdAt) else PendingIntent.getActivity(
+                context, id,
                 Intent(context, PickWidgetBookActivity::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            }
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
             val views = RemoteViews(context.packageName, R.layout.widget_book).apply {
                 setImageViewBitmap(R.id.widget_cover, cover)
                 setContentDescription(R.id.widget_cover, label)
-                setOnClickPendingIntent(
-                    R.id.widget_cover,
-                    PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                )
+                setOnClickPendingIntent(R.id.widget_cover, open)
             }
             AppWidgetManager.getInstance(context).updateAppWidget(id, views)
         }

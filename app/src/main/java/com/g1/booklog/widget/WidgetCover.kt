@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
 import coil.request.ImageRequest
-import com.g1.booklog.R
 import com.g1.booklog.data.model.Book
 import com.g1.booklog.ui.components.COVER_RATIO
 import com.g1.booklog.ui.theme.Border
@@ -47,24 +46,18 @@ internal object WidgetCover {
         }
     }
 
-    /** 나만의 문장은 정사각형 그림 하나로 보인다. 어두운 배경에서도 보이게 흰 바탕을 깐다 */
-    suspend fun own(context: Context): Bitmap = draw(height = W) { canvas ->
-        canvas.drawColor(android.graphics.Color.WHITE)
-        context.getDrawable(R.drawable.quote_mark)?.apply { setBounds(0, 0, W, W); draw(canvas) }
-    }
-
     suspend fun empty(): Bitmap = draw { canvas ->
         canvas.drawColor(Track.toArgb())
         write(canvas, "책을\n골라 주세요", W * 0.11f, Forest.toArgb(), H * 0.4f, bold = false)
         frame(canvas)
     }
 
-    private suspend fun draw(height: Int = H, paint: suspend (Canvas) -> Unit): Bitmap {
-        val flat = Bitmap.createBitmap(W, height, Bitmap.Config.ARGB_8888)
+    private suspend fun draw(paint: suspend (Canvas) -> Unit): Bitmap {
+        val flat = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         paint(Canvas(flat))
         // 앱의 표지와 같은 정도로 네 모서리를 둥글린다
-        return Bitmap.createBitmap(W, height, Bitmap.Config.ARGB_8888).also {
-            Canvas(it).drawRoundRect(0f, 0f, W.toFloat(), height.toFloat(), W * 0.045f, W * 0.045f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        return Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).drawRoundRect(0f, 0f, W.toFloat(), H.toFloat(), W * 0.045f, W * 0.045f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = BitmapShader(flat, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             })
         }

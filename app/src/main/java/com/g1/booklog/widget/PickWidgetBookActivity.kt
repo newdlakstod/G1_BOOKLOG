@@ -18,9 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.g1.booklog.data.database.BookDatabase
-import com.g1.booklog.data.model.OWN_SENTENCES
 import com.g1.booklog.ui.screens.BookPickerList
-import com.g1.booklog.ui.screens.ownSentences
 import com.g1.booklog.ui.screens.toShelfBook
 import com.g1.booklog.ui.theme.BookLogTheme
 import kotlinx.coroutines.Job
@@ -46,11 +44,11 @@ class PickWidgetBookActivity : ComponentActivity() {
                 val books by remember { flow }.collectAsState(initial = emptyList())
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     BookPickerList(
-                        title = "위젯에 무엇을 놓을까요?",
-                        books = remember(books) { books.map { it.toShelfBook() } + ownSentences },
-                        chosen = if (placed == OWN_SENTENCES) OWN_SENTENCES else books.firstOrNull { it.createdAt == placed }?.id,
+                        title = "위젯에 놓을 책을 골라 주세요",
+                        books = remember(books) { books.map { it.toShelfBook() } },
+                        chosen = books.firstOrNull { it.createdAt == placed }?.id,
                         onPick = { picked ->
-                            val key = if (picked == OWN_SENTENCES) picked else books.first { it.id == picked }.createdAt
+                            val key = books.first { it.id == picked }.createdAt
                             if (placing == null) placing = lifecycleScope.launch {
                                 BookWidget.place(applicationContext, id, key)
                                 setResult(RESULT_OK, result)
